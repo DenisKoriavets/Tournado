@@ -1,5 +1,6 @@
 package com.tournado.core.tournaments.repository;
 
+import com.tournado.core.tournaments.domain.RegistrationStatus;
 import com.tournado.core.tournaments.domain.TournamentEntity;
 import com.tournado.core.tournaments.domain.TournamentStatus;
 import jakarta.persistence.LockModeType;
@@ -30,5 +31,24 @@ public interface TournamentRepository extends JpaRepository<TournamentEntity, UU
     List<TournamentEntity> findByStatusInAndStartTimeAtLessThanEqualAndAutoStartAttemptedAtIsNull(
             Collection<TournamentStatus> statuses,
             Instant startTimeAt
+    );
+
+    @Query("""
+            SELECT t.id FROM TournamentEntity t
+            WHERE t.status IN :statuses
+              AND t.registrationDeadlineAt <= :now
+              AND EXISTS (
+                  SELECT 1 FROM RegistrationEntity r
+                  WHERE r.tournamentId = t.id
+                    AND r.status IN :activeStatuses
+                    AND NOT EXISTS (
+                        SELECT 1 FROM RosterSnapshotEntity s WHERE s.registrationId = r.id
+                    )
+              )
+            """)
+    List<UUID> findTournamentIdsNeedingRosterFreeze(
+            @Param("statuses") Collection<TournamentStatus> statuses,
+            @Param("activeStatuses") Collection<RegistrationStatus> activeStatuses,
+            @Param("now") Instant now
     );
 }
