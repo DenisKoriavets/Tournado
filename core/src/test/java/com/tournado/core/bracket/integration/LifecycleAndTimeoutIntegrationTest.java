@@ -234,7 +234,7 @@ class LifecycleAndTimeoutIntegrationTest extends IntegrationTestBase {
         UUID team2 = db.fullTeam("Beta", Discipline.CS2, db.player("Cap 2"));
         UUID team3 = db.fullTeam("Gamma", Discipline.CS2, db.player("Cap 3"));
         UUID team4 = db.fullTeam("Delta", Discipline.CS2, db.player("Cap 4"));
-        UUID tournamentId = db.tournament(organizer, Discipline.CS2, 4, "IN_PROGRESS",
+        UUID tournamentId = db.tournament(organizer, Discipline.CS2, 8, "IN_PROGRESS",
                 Instant.now().minus(3, ChronoUnit.HOURS));
         UUID bracketId = db.bracket(tournamentId, 2);
         UUID sf1 = db.match(tournamentId, bracketId, 1, 1, team1, team4, "COMPLETED");

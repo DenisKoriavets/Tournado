@@ -600,7 +600,7 @@ As defined in **ADR-0005**, WebSockets use STOMP over SockJS with a server-side 
 | :--- | :--- | :--- |
 | `/topic/matches/{matchId}/room` | Broadcasts live pre-match events (Ready Check, Map Veto bans, Game Credentials availability, match completion). | `MatchRoomEventDTO` — `{ "matchId", "tournamentId", "status", "discipline", "readyDeadlineAt", "banDeadlineAt", "team1", "team2", "currentBanTurnTeamId", "bannedMaps", "remainingMaps", "decidedMap", "credentialsAvailable", "winnerTeamId", "occurredAt" }`, sent after commit |
 | `/topic/tournaments/{tournamentId}/bracket` | Broadcasts bracket node updates when matches start or complete. | `BracketUpdateEventDTO` — `{ "tournamentId", "status", "rounds", "occurredAt" }`, sent after commit |
-| `/topic/tournaments/{tournamentId}/dashboard` | Real-time organizer dashboard counter updates (disputes, active matches). | `DashboardEventDTO` — `{ "type": "DISPUTE_OPENED" \| "DISPUTE_AI_ANALYZED" \| "DISPUTE_RESOLVED", "tournamentId", "matchId", "disputeId", "openDisputesCount", "occurredAt" }`, sent after commit (US-31) |
+| `/topic/tournaments/{tournamentId}/dashboard` | Real-time organizer dashboard counter updates (disputes, active matches, Chess.com sync alerts). | `DashboardEventDTO` — `{ "type": "DISPUTE_OPENED" \| "DISPUTE_AI_ANALYZED" \| "DISPUTE_RESOLVED" \| "CHESS_SYNC_UNAVAILABLE", "tournamentId", "matchId", "disputeId", "openDisputesCount", "occurredAt" }`, sent after commit (US-29, US-31) |
 | `/user/queue/errors` | Delivers individual client error messages (e.g. invalid ban attempt). | `ProblemDetailDTO` |
 
 ### 3.2 Application Destinations (Client ➔ Server Actions)

@@ -4,6 +4,7 @@ import com.tournado.core.common.domain.Discipline;
 import com.tournado.core.integrations.chess.ChessGameSyncClient;
 import com.tournado.core.integrations.chess.ChessSyncOutcome;
 import com.tournado.core.matches.api.dto.ChessSyncResponse;
+import com.tournado.core.matches.service.ChessSyncService;
 import com.tournado.core.support.IntegrationTestBase;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -12,8 +13,10 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.*;
@@ -26,6 +29,9 @@ class ChessSyncIntegrationTest extends IntegrationTestBase {
 
     @MockBean
     private ChessGameSyncClient chessGameSyncClient;
+
+    @Autowired
+    private ChessSyncService chessSyncService;
 
     @Test
     @DisplayName("US-29 sc.1: finished Chess.com game imports score, saves chess_import_logs, closes match and advances")
@@ -76,5 +82,48 @@ class ChessSyncIntegrationTest extends IntegrationTestBase {
         assertThat(matchRow).containsEntry("status", "COMPLETED").containsEntry("winner_team_id", team1);
         assertThat(finalTeam1).isEqualTo(team1);
         assertThat(logsCount).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("US-29 AC3: scheduled draw sync opens a dispute resolvable by organizer via US-34")
+    void givenDrawOnChessComDuringScheduledPoll_syncActiveChessMatches_shouldOpenDisputeResolvableByOrganizer() throws Exception {
+        UUID organizer = db.player("Organizer");
+        UUID player1 = db.player("Alice");
+        UUID player2 = db.player("Bob");
+        jdbcTemplate.update("UPDATE users SET chess_username = 'alice_kma' WHERE id = ?", player1);
+        jdbcTemplate.update("UPDATE users SET chess_username = 'bob_kpi' WHERE id = ?", player2);
+        UUID team1 = db.team("Alice Team", Discipline.CHESS, player1);
+        UUID team2 = db.team("Bob Team", Discipline.CHESS, player2);
+        UUID tournamentId = db.tournament(organizer, Discipline.CHESS, 8, "IN_PROGRESS",
+                Instant.now().minus(3, ChronoUnit.HOURS));
+        UUID bracketId = db.bracket(tournamentId, 1);
+        UUID matchId = db.match(tournamentId, bracketId, 1, 1, team1, team2, "IN_PROGRESS");
+        when(chessGameSyncClient.findMatchResult(eq("alice_kma"), eq("bob_kpi"), any()))
+                .thenReturn(ChessSyncOutcome.draw(
+                        "https://www.chess.com/game/live/77700011",
+                        "alice_kma",
+                        "bob_kpi"
+                ));
+
+        chessSyncService.syncActiveChessMatches();
+
+        String matchStatus = jdbcTemplate.queryForObject(
+                "SELECT status FROM matches WHERE id = ?", String.class, matchId);
+        UUID disputeId = jdbcTemplate.queryForObject(
+                "SELECT id FROM disputes WHERE match_id = ? AND status = 'OPEN'", UUID.class, matchId);
+        assertThat(matchStatus).isEqualTo("DISPUTED");
+        assertThat(disputeId).isNotNull();
+
+        mockMvc.perform(post("/api/v1/disputes/{disputeId}/resolve", disputeId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(organizer))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"MANUAL_SCORE","team1Score":1,"team2Score":0,"notes":"Blitz tiebreak"}
+                                """))
+                .andExpect(status().isOk());
+
+        Map<String, Object> resolvedMatch = jdbcTemplate.queryForMap(
+                "SELECT status, winner_team_id FROM matches WHERE id = ?", matchId);
+        assertThat(resolvedMatch).containsEntry("status", "COMPLETED").containsEntry("winner_team_id", team1);
     }
 }

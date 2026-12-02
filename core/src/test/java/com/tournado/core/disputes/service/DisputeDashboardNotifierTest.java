@@ -2,6 +2,7 @@ package com.tournado.core.disputes.service;
 
 import com.tournado.core.disputes.domain.DisputeStatus;
 import com.tournado.core.disputes.repository.DisputeRepository;
+import com.tournado.core.matches.service.ChessSyncUnavailableEvent;
 import com.tournado.core.matches.service.MatchQueryService;
 import java.time.Clock;
 import java.time.ZoneOffset;
@@ -59,5 +60,17 @@ class DisputeDashboardNotifierTest {
         assertThatCode(() -> notifier.onDisputeLifecycleEvent(new DisputeLifecycleEvent(
                 DisputeLifecycleEvent.Type.DISPUTE_RESOLVED, DISPUTE_ID, TOURNAMENT_ID, MATCH_ID)))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    void givenChessSyncUnavailableEvent_onChessSyncUnavailable_shouldBroadcastUnavailableAlertToDashboard() {
+        when(matchQueryService.findMatchesByTournamentId(TOURNAMENT_ID)).thenReturn(List.of(buildDisputedMatch()));
+        when(disputeRepository.countByMatchIdInAndStatus(List.of(MATCH_ID), DisputeStatus.OPEN)).thenReturn(1L);
+
+        notifier.onChessSyncUnavailable(new ChessSyncUnavailableEvent(TOURNAMENT_ID, MATCH_ID));
+
+        verify(messagingTemplate).convertAndSend(
+                "/topic/tournaments/" + TOURNAMENT_ID + "/dashboard",
+                new DashboardEvent("CHESS_SYNC_UNAVAILABLE", TOURNAMENT_ID, MATCH_ID, null, 1L, NOW));
     }
 }
