@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tournado.core.common.security.JwtStompChannelInterceptor;
 import com.tournado.core.common.security.JwtStompHandshakeInterceptor;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.converter.DefaultContentTypeResolver;
 import org.springframework.messaging.converter.MappingJackson2MessageConverter;
@@ -25,23 +26,28 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final JwtStompHandshakeInterceptor handshakeInterceptor;
     private final JwtStompChannelInterceptor channelInterceptor;
     private final ObjectMapper objectMapper;
+    private final List<String> allowedOriginPatterns;
 
     public WebSocketConfig(
             JwtStompHandshakeInterceptor handshakeInterceptor,
             JwtStompChannelInterceptor channelInterceptor,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @Value("${tournado.websocket.allowed-origin-patterns:http://localhost:3000}")
+            List<String> allowedOriginPatterns) {
         this.handshakeInterceptor = handshakeInterceptor;
         this.channelInterceptor = channelInterceptor;
         this.objectMapper = objectMapper;
+        this.allowedOriginPatterns = allowedOriginPatterns;
     }
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
+        String[] origins = allowedOriginPatterns.toArray(String[]::new);
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns("*")
+                .setAllowedOriginPatterns(origins)
                 .addInterceptors(handshakeInterceptor);
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns("*")
+                .setAllowedOriginPatterns(origins)
                 .addInterceptors(handshakeInterceptor)
                 .withSockJS();
     }

@@ -80,6 +80,9 @@ public class StandingsCsvExportService {
         Map<UUID, TeamView> teamsById = orderedTeamIds.isEmpty()
                 ? Map.of()
                 : teamQueryService.findTeamsByIds(new HashSet<>(orderedTeamIds));
+        Map<UUID, List<RosterEntryView>> lockedRostersByTeamId = orderedTeamIds.isEmpty()
+                ? Map.of()
+                : tournamentParticipantsQueryService.findLockedRostersByTournamentId(tournamentId);
 
         StringBuilder csv = new StringBuilder();
         csv.append(UTF8_BOM).append("Place,Team Name,Players\n");
@@ -88,7 +91,7 @@ public class StandingsCsvExportService {
             UUID teamId = orderedTeamIds.get(i);
             TeamView team = teamsById.get(teamId);
             String teamName = team != null ? team.name() : "Unknown Team";
-            String players = resolvePlayersColumn(tournamentId, teamId, team);
+            String players = resolvePlayersColumn(lockedRostersByTeamId.getOrDefault(teamId, List.of()), team);
             csv.append(i + 1)
                     .append(',')
                     .append(escapeCsv(teamName))
@@ -156,8 +159,7 @@ public class StandingsCsvExportService {
         return null;
     }
 
-    private String resolvePlayersColumn(UUID tournamentId, UUID teamId, TeamView team) {
-        List<RosterEntryView> lockedRoster = tournamentParticipantsQueryService.findLockedRoster(tournamentId, teamId);
+    private String resolvePlayersColumn(List<RosterEntryView> lockedRoster, TeamView team) {
         if (!lockedRoster.isEmpty()) {
             return lockedRoster.stream()
                     .map(RosterEntryView::displayName)
@@ -173,6 +175,12 @@ public class StandingsCsvExportService {
 
     private String escapeCsv(String value) {
         String safe = value == null ? "" : value;
+        if (!safe.isEmpty()) {
+            char first = safe.charAt(0);
+            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+                safe = "'" + safe;
+            }
+        }
         boolean needsQuotes = safe.contains(",") || safe.contains("\"") || safe.contains("\n") || safe.contains("\r");
         if (!needsQuotes) {
             return safe;

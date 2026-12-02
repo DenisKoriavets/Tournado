@@ -26,7 +26,7 @@ public class BracketMatchEventListener {
     @EventListener
     public void onMatchCompleted(MatchCompletedEvent event) {
         if (event.winnerTeamId() == null) {
-            eventPublisher.publishEvent(new BracketUpdatedEvent(event.tournamentId()));
+            bracketService.handleDoubleForfeit(event.tournamentId());
             return;
         }
         BracketMatchView match = matchBracketService.findMatchById(event.matchId())

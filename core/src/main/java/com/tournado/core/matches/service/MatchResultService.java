@@ -22,10 +22,12 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -199,9 +201,12 @@ public class MatchResultService implements MatchQueryService, MatchOutcomeServic
     }
 
     private UUID resolveCaptainTeamId(MatchEntity match, UUID userId) {
-        Map<UUID, TeamView> teamsById = teamQueryService.findTeamsByIds(Set.of(match.getTeam1Id(), match.getTeam2Id()));
-        TeamView team1 = teamsById.get(match.getTeam1Id());
-        TeamView team2 = teamsById.get(match.getTeam2Id());
+        Set<UUID> teamIds = Stream.of(match.getTeam1Id(), match.getTeam2Id())
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, TeamView> teamsById = teamIds.isEmpty() ? Map.of() : teamQueryService.findTeamsByIds(teamIds);
+        TeamView team1 = match.getTeam1Id() == null ? null : teamsById.get(match.getTeam1Id());
+        TeamView team2 = match.getTeam2Id() == null ? null : teamsById.get(match.getTeam2Id());
         if (team1 != null && userId.equals(team1.captainId())) {
             return match.getTeam1Id();
         }

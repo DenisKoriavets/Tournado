@@ -135,6 +135,7 @@ class TournamentServiceTest {
     @Test
     void givenNonOrganizerOrAnonymousViewer_getTournamentById_shouldMaskCs2ServerConnect() {
         TournamentEntity entity = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
+        TournamentResponse expected = buildExpectedTournamentResponseWithCount(1).withoutServerConnect();
         when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(entity));
         when(registrationRepository.countByTournamentIdAndStatusIn(
                 TOURNAMENT_ID,
@@ -144,13 +145,14 @@ class TournamentServiceTest {
         TournamentResponse anonymousView = tournamentService.getTournamentById(TOURNAMENT_ID, null);
         TournamentResponse outsiderView = tournamentService.getTournamentById(TOURNAMENT_ID, UUID.randomUUID());
 
-        assertThat(anonymousView.cs2ServerConnect()).isNull();
-        assertThat(outsiderView.cs2ServerConnect()).isNull();
+        assertThat(anonymousView).usingRecursiveComparison().isEqualTo(expected);
+        assertThat(outsiderView).usingRecursiveComparison().isEqualTo(expected);
     }
 
     @Test
     void givenOrganizerViewer_getTournamentById_shouldIncludeCs2ServerConnect() {
         TournamentEntity entity = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
+        TournamentResponse expected = buildExpectedTournamentResponseWithCount(1);
         when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(entity));
         when(registrationRepository.countByTournamentIdAndStatusIn(
                 TOURNAMENT_ID,
@@ -159,7 +161,7 @@ class TournamentServiceTest {
 
         TournamentResponse organizerView = tournamentService.getTournamentById(TOURNAMENT_ID, ORGANIZER_USER_ID);
 
-        assertThat(organizerView.cs2ServerConnect()).isEqualTo("connect 194.44.12.5:27015; password kma_cup");
+        assertThat(organizerView).usingRecursiveComparison().isEqualTo(expected);
     }
 
     @Test

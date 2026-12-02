@@ -85,8 +85,9 @@ class MatchTimeoutServiceTest {
 
         ArgumentCaptor<MatchEntity> captor = ArgumentCaptor.forClass(MatchEntity.class);
         verify(matchRepository).save(captor.capture());
-        assertThat(captor.getValue().getStatus()).isEqualTo(MatchStatus.FORFEIT);
-        assertThat(captor.getValue().getWinnerTeamId()).isNull();
+        assertThat(captor.getValue())
+                .usingRecursiveComparison()
+                .isEqualTo(buildExpectedForfeitMatchWithoutWinner());
         verifyNoInteractions(matchResultService);
     }
 

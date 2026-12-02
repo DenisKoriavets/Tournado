@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionFailedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.messaging.converter.MessageConversionException;
@@ -26,6 +27,7 @@ import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.handler.annotation.support.MethodArgumentNotValidException;
+import org.springframework.messaging.handler.annotation.support.MethodArgumentTypeMismatchException;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.stereotype.Controller;
@@ -111,7 +113,12 @@ public class MatchStompController {
         return problem;
     }
 
-    @MessageExceptionHandler({IllegalArgumentException.class, MessageConversionException.class})
+    @MessageExceptionHandler({
+            IllegalArgumentException.class,
+            MessageConversionException.class,
+            ConversionFailedException.class,
+            MethodArgumentTypeMismatchException.class
+    })
     @SendToUser("/queue/errors")
     public ProblemDetail handleBadPayload(Exception ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(

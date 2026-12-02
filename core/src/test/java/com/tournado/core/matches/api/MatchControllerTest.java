@@ -28,6 +28,7 @@ import com.tournado.core.matches.service.MatchFlowService;
 import com.tournado.core.teams.exception.OnlyCaptainAllowedException;
 import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
+import org.springframework.http.HttpStatus;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -317,6 +318,12 @@ class MatchControllerTest {
 
     @Test
     void givenChessComUnavailable_syncChessMatch_shouldReturn502BadGatewayProblemDetail() throws Exception {
+        ProblemDetail expected = buildDomainProblemDetail(
+                HttpStatus.BAD_GATEWAY,
+                "CHESS_API_UNAVAILABLE",
+                "Chess.com archive service is currently unavailable. Please retry shortly.",
+                "/api/v1/matches/" + MATCH_ID + "/chess/sync"
+        );
         String token = jwtTokenService.generateToken(buildCaptain1AuthUser());
         when(chessSyncService.syncMatch(MATCH_ID, CAPTAIN1_ID)).thenThrow(new ChessApiUnavailableException());
 
@@ -326,8 +333,7 @@ class MatchControllerTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andReturn();
 
-        ProblemDetail actual = objectMapper.readValue(result.getResponse().getContentAsString(), ProblemDetail.class);
-        assertThat(actual.getProperties()).containsEntry("code", "CHESS_API_UNAVAILABLE");
+        assertProblemDetailMatches(result, expected);
     }
 
     private void assertProblemDetailMatches(MvcResult result, ProblemDetail expected) throws Exception {

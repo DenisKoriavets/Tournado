@@ -8,6 +8,8 @@ import com.tournado.core.common.security.AuthenticatedUser;
 import com.tournado.core.common.security.JwtProperties;
 import com.tournado.core.common.security.JwtTokenService;
 import com.tournado.core.matches.api.dto.BanMapRequest;
+import com.tournado.core.matches.api.dto.BannedMapResponse;
+import com.tournado.core.matches.api.dto.MatchTeamStateResponse;
 import com.tournado.core.matches.api.dto.ReadyStompRequest;
 import com.tournado.core.matches.domain.MatchStatus;
 import com.tournado.core.matches.service.MatchRoomEvent;
@@ -20,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
@@ -114,18 +117,50 @@ class MatchStompIntegrationTest {
             session1.send("/app/matches/" + match + "/ready", new ReadyStompRequest(true));
             MatchRoomEvent firstEvent = roomEvents.poll(5, TimeUnit.SECONDS);
 
-            assertThat(firstEvent).isNotNull();
-            assertThat(firstEvent.status()).isEqualTo(MatchStatus.READY_CHECK);
-            assertThat(firstEvent.team1().isReady()).isTrue();
-            assertThat(firstEvent.team2().isReady()).isFalse();
+            assertThat(firstEvent)
+                    .usingRecursiveComparison()
+                    .ignoringFields("readyDeadlineAt", "occurredAt")
+                    .isEqualTo(new MatchRoomEvent(
+                            match,
+                            tournament,
+                            MatchStatus.READY_CHECK,
+                            Discipline.CS2,
+                            null,
+                            null,
+                            new MatchTeamStateResponse(team1, "Alpha", true),
+                            new MatchTeamStateResponse(team2, "Beta", false),
+                            null,
+                            List.of(),
+                            pool,
+                            null,
+                            false,
+                            null,
+                            null
+                    ));
 
             session2.send("/app/matches/" + match + "/ready", new ReadyStompRequest(true));
             MatchRoomEvent secondEvent = roomEvents.poll(5, TimeUnit.SECONDS);
 
-            assertThat(secondEvent).isNotNull();
-            assertThat(secondEvent.status()).isEqualTo(MatchStatus.PICK_BAN);
-            assertThat(secondEvent.team1().isReady()).isTrue();
-            assertThat(secondEvent.team2().isReady()).isTrue();
+            assertThat(secondEvent)
+                    .usingRecursiveComparison()
+                    .ignoringFields("readyDeadlineAt", "banDeadlineAt", "currentBanTurnTeamId", "occurredAt")
+                    .isEqualTo(new MatchRoomEvent(
+                            match,
+                            tournament,
+                            MatchStatus.PICK_BAN,
+                            Discipline.CS2,
+                            null,
+                            null,
+                            new MatchTeamStateResponse(team1, "Alpha", true),
+                            new MatchTeamStateResponse(team2, "Beta", true),
+                            null,
+                            List.of(),
+                            pool,
+                            null,
+                            false,
+                            null,
+                            null
+                    ));
             assertThat(secondEvent.currentBanTurnTeamId()).isIn(team1, team2);
 
             String dbStatus = jdbcTemplate.queryForObject(
@@ -250,11 +285,33 @@ class MatchStompIntegrationTest {
             JsonNode unexpectedError = errors.poll();
 
             assertThat(unexpectedError).isNull();
-            assertThat(event).isNotNull();
-            assertThat(event.status()).isEqualTo(MatchStatus.IN_PROGRESS);
-            assertThat(event.decidedMap()).isEqualTo("de_inferno");
-            assertThat(event.credentialsAvailable()).isTrue();
-            assertThat(event.remainingMaps()).containsExactly("de_inferno");
+            assertThat(event)
+                    .usingRecursiveComparison()
+                    .ignoringFields("occurredAt")
+                    .isEqualTo(new MatchRoomEvent(
+                            match,
+                            tournament,
+                            MatchStatus.IN_PROGRESS,
+                            Discipline.CS2,
+                            null,
+                            null,
+                            new MatchTeamStateResponse(team1, "Alpha", false),
+                            new MatchTeamStateResponse(team2, "Beta", false),
+                            null,
+                            List.of(
+                                    new BannedMapResponse("de_nuke", team1, 1),
+                                    new BannedMapResponse("de_ancient", team2, 2),
+                                    new BannedMapResponse("de_anubis", team1, 3),
+                                    new BannedMapResponse("de_dust2", team2, 4),
+                                    new BannedMapResponse("de_vertigo", team1, 5),
+                                    new BannedMapResponse("de_mirage", team1, 6)
+                            ),
+                            List.of("de_inferno"),
+                            "de_inferno",
+                            true,
+                            null,
+                            null
+                    ));
         } finally {
             session1.disconnect();
         }
@@ -332,6 +389,66 @@ class MatchStompIntegrationTest {
         } finally {
             viewerSession.disconnect();
         }
+    }
+
+    @Test
+    void givenNonOrganizer_subscribeToDashboardOrMatchRoom_shouldRejectSubscription() throws Exception {
+        UUID organizer = db.player("Organizer");
+        UUID captain1 = db.player("Cap1");
+        UUID captain2 = db.player("Cap2");
+        UUID outsider = db.player("Outsider");
+        UUID team1 = db.team("Alpha", Discipline.CS2, captain1);
+        UUID team2 = db.team("Beta", Discipline.CS2, captain2);
+        UUID tournament = db.tournament(organizer, Discipline.CS2, 8, "IN_PROGRESS",
+                Instant.now().plusSeconds(3600));
+        UUID bracket = db.bracket(tournament, 1);
+        UUID match = db.match(tournament, bracket, 1, 1, team1, team2, "READY_CHECK");
+
+        CountDownLatch dashboardErrorLatch = new CountDownLatch(1);
+        StompSession nonOrganizerSession = connectWithErrorLatch(outsider, dashboardErrorLatch);
+        CountDownLatch roomErrorLatch = new CountDownLatch(1);
+        StompSession outsiderRoomSession = connectWithErrorLatch(outsider, roomErrorLatch);
+        try {
+            nonOrganizerSession.subscribe(
+                    "/topic/tournaments/" + tournament + "/dashboard",
+                    queueHandler(JsonNode.class, new LinkedBlockingQueue<>())
+            );
+            outsiderRoomSession.subscribe(
+                    "/topic/matches/" + match + "/room",
+                    queueHandler(MatchRoomEvent.class, new LinkedBlockingQueue<>())
+            );
+
+            assertThat(dashboardErrorLatch.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(roomErrorLatch.await(5, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            if (nonOrganizerSession.isConnected()) {
+                nonOrganizerSession.disconnect();
+            }
+            if (outsiderRoomSession.isConnected()) {
+                outsiderRoomSession.disconnect();
+            }
+        }
+    }
+
+    private StompSession connectWithErrorLatch(UUID userId, CountDownLatch errorLatch) throws Exception {
+        SockJsClient sockJsClient = new SockJsClient(List.of(new WebSocketTransport(new StandardWebSocketClient())));
+        WebSocketStompClient stompClient = new WebSocketStompClient(sockJsClient);
+        MappingJackson2MessageConverter converter = new MappingJackson2MessageConverter();
+        converter.setObjectMapper(objectMapper);
+        stompClient.setMessageConverter(converter);
+        StompHeaders connectHeaders = new StompHeaders();
+        connectHeaders.add(HttpHeaders.AUTHORIZATION, "Bearer " + jwtFor(userId));
+        return stompClient.connectAsync(
+                "http://localhost:" + port + "/ws",
+                new WebSocketHttpHeaders(),
+                connectHeaders,
+                new StompSessionHandlerAdapter() {
+                    @Override
+                    public void handleTransportError(StompSession session, Throwable exception) {
+                        errorLatch.countDown();
+                    }
+                }
+        ).get(5, TimeUnit.SECONDS);
     }
 
     private void submitAgreeingScores(RestTemplate rest, Map<String, Object> matchRow, Map<UUID, UUID> captainByTeam) {

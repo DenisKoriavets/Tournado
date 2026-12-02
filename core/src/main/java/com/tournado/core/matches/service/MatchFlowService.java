@@ -85,12 +85,23 @@ public class MatchFlowService {
     }
 
     @Transactional(readOnly = true)
+    public boolean canAccessRoom(UUID matchId, UUID requestingUserId) {
+        if (requestingUserId == null) {
+            return false;
+        }
+        return matchRepository.findById(matchId)
+                .map(match -> {
+                    Map<UUID, TeamView> teamsById = loadTeamsForMatch(match);
+                    return isParticipant(teamsById, match, requestingUserId)
+                            || isOrganizer(match.getTournamentId(), requestingUserId);
+                })
+                .orElse(false);
+    }
+
+    @Transactional(readOnly = true)
     public Optional<MatchRoomEvent> findPublicRoomEvent(UUID matchId) {
         return matchRepository.findById(matchId).map(match -> {
-            Set<UUID> teamIds = Stream.of(match.getTeam1Id(), match.getTeam2Id())
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
-            Map<UUID, TeamView> teamsById = teamIds.isEmpty() ? Map.of() : teamQueryService.findTeamsByIds(teamIds);
+            Map<UUID, TeamView> teamsById = loadTeamsForMatch(match);
             TournamentResponse tournament = findTournamentOrThrow(match.getTournamentId());
             List<MatchBanEntity> bans = matchBanRepository.findByMatchIdOrderByBanOrderAsc(match.getId());
             List<BannedMapResponse> bannedMaps = bans.stream()
@@ -109,8 +120,8 @@ public class MatchFlowService {
                     tournament.discipline(),
                     match.getReadyDeadlineAt(),
                     match.getBanDeadlineAt(),
-                    toTeamState(teamsById.get(match.getTeam1Id()), match.getTeam1Id(), match.isTeam1Ready()),
-                    toTeamState(teamsById.get(match.getTeam2Id()), match.getTeam2Id(), match.isTeam2Ready()),
+                    toTeamState(findTeam(teamsById, match.getTeam1Id()), match.getTeam1Id(), match.isTeam1Ready()),
+                    toTeamState(findTeam(teamsById, match.getTeam2Id()), match.getTeam2Id(), match.isTeam2Ready()),
                     match.getCurrentBanTurnTeamId(),
                     bannedMaps,
                     remainingMaps,
@@ -125,8 +136,7 @@ public class MatchFlowService {
     @Transactional(readOnly = true)
     public MatchRoomResponse getRoom(UUID matchId, UUID requestingUserId) {
         MatchEntity match = findMatchOrThrow(matchId);
-        Map<UUID, TeamView> teamsById = teamQueryService.findTeamsByIds(
-                Set.of(match.getTeam1Id(), match.getTeam2Id()));
+        Map<UUID, TeamView> teamsById = loadTeamsForMatch(match);
         if (!isParticipant(teamsById, match, requestingUserId)
                 && !isOrganizer(match.getTournamentId(), requestingUserId)) {
             throw new MatchAccessDeniedException();
@@ -137,9 +147,21 @@ public class MatchFlowService {
 
     @Transactional
     public ReadyResponse markReady(UUID matchId, UUID userId) {
-        MatchEntity match = findMatchOrThrow(matchId);
+        MatchEntity match = matchRepository.findByIdForUpdate(matchId)
+                .orElseThrow(() -> new MatchNotFoundException(matchId));
         UUID captainTeamId = resolveCaptainTeamId(match, userId);
         boolean isTeam1 = captainTeamId.equals(match.getTeam1Id());
+
+        if (match.getStatus() == MatchStatus.FORFEIT) {
+            throw new ReadyCheckClosedException();
+        }
+        if (match.getStatus() == MatchStatus.COMPLETED || match.getStatus() == MatchStatus.DISPUTED) {
+            throw new MatchNotInProgressException(
+                    "Ready check is closed because the match is " + match.getStatus() + ".");
+        }
+        if (match.getStatus() == MatchStatus.PENDING && (match.getTeam1Id() == null || match.getTeam2Id() == null)) {
+            throw new ReadyCheckClosedException("Match cannot begin Ready Check until both opposing teams are assigned.");
+        }
 
         if (match.getStatus() == MatchStatus.PENDING || match.getStatus() == MatchStatus.READY_CHECK) {
             Instant now = Instant.now(clock);
@@ -170,7 +192,8 @@ public class MatchFlowService {
 
     @Transactional
     public MatchRoomResponse banMap(UUID matchId, UUID userId, String mapName) {
-        MatchEntity match = findMatchOrThrow(matchId);
+        MatchEntity match = matchRepository.findByIdForUpdate(matchId)
+                .orElseThrow(() -> new MatchNotFoundException(matchId));
         UUID captainTeamId = resolveCaptainTeamId(match, userId);
 
         if (match.getStatus() != MatchStatus.PICK_BAN) {
@@ -254,14 +277,14 @@ public class MatchFlowService {
         matchRepository.save(match);
         eventPublisher.publishEvent(new MatchRoomUpdatedEvent(match.getId()));
 
-        Map<UUID, TeamView> teamsById = teamQueryService.findTeamsByIds(Set.of(match.getTeam1Id(), match.getTeam2Id()));
+        Map<UUID, TeamView> teamsById = loadTeamsForMatch(match);
         return toRoomResponse(match, tournament, teamsById, requestingUserId);
     }
 
     @Transactional(readOnly = true)
     public MatchCredentialsResponse getCredentials(UUID matchId, UUID requestingUserId) {
         MatchEntity match = findMatchOrThrow(matchId);
-        Map<UUID, TeamView> teamsById = teamQueryService.findTeamsByIds(Set.of(match.getTeam1Id(), match.getTeam2Id()));
+        Map<UUID, TeamView> teamsById = loadTeamsForMatch(match);
         if (!isParticipant(teamsById, match, requestingUserId)) {
             throw new MatchAccessDeniedException();
         }
@@ -320,10 +343,21 @@ public class MatchFlowService {
         return code.toString();
     }
 
+    private Map<UUID, TeamView> loadTeamsForMatch(MatchEntity match) {
+        Set<UUID> teamIds = Stream.of(match.getTeam1Id(), match.getTeam2Id())
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return teamIds.isEmpty() ? Map.of() : teamQueryService.findTeamsByIds(teamIds);
+    }
+
+    private TeamView findTeam(Map<UUID, TeamView> teamsById, UUID teamId) {
+        return teamId == null ? null : teamsById.get(teamId);
+    }
+
     private UUID resolveCaptainTeamId(MatchEntity match, UUID userId) {
-        Map<UUID, TeamView> teamsById = teamQueryService.findTeamsByIds(Set.of(match.getTeam1Id(), match.getTeam2Id()));
-        TeamView team1 = teamsById.get(match.getTeam1Id());
-        TeamView team2 = teamsById.get(match.getTeam2Id());
+        Map<UUID, TeamView> teamsById = loadTeamsForMatch(match);
+        TeamView team1 = findTeam(teamsById, match.getTeam1Id());
+        TeamView team2 = findTeam(teamsById, match.getTeam2Id());
         if (team1 != null && userId.equals(team1.captainId())) {
             return match.getTeam1Id();
         }
@@ -343,18 +377,18 @@ public class MatchFlowService {
         if (userId == null) {
             return null;
         }
-        if (isMember(teamsById.get(match.getTeam1Id()), userId)) {
+        if (isMember(findTeam(teamsById, match.getTeam1Id()), userId)) {
             return match.getTeam1Id();
         }
-        if (isMember(teamsById.get(match.getTeam2Id()), userId)) {
+        if (isMember(findTeam(teamsById, match.getTeam2Id()), userId)) {
             return match.getTeam2Id();
         }
         return null;
     }
 
     private boolean isParticipant(Map<UUID, TeamView> teamsById, MatchEntity match, UUID userId) {
-        return userId != null && (isMember(teamsById.get(match.getTeam1Id()), userId)
-                || isMember(teamsById.get(match.getTeam2Id()), userId));
+        return userId != null && (isMember(findTeam(teamsById, match.getTeam1Id()), userId)
+                || isMember(findTeam(teamsById, match.getTeam2Id()), userId));
     }
 
     private boolean isMember(TeamView team, UUID userId) {
@@ -397,8 +431,8 @@ public class MatchFlowService {
                 tournament.discipline(),
                 match.getReadyDeadlineAt(),
                 match.getBanDeadlineAt(),
-                toTeamState(teamsById.get(match.getTeam1Id()), match.getTeam1Id(), match.isTeam1Ready()),
-                toTeamState(teamsById.get(match.getTeam2Id()), match.getTeam2Id(), match.isTeam2Ready()),
+                toTeamState(findTeam(teamsById, match.getTeam1Id()), match.getTeam1Id(), match.isTeam1Ready()),
+                toTeamState(findTeam(teamsById, match.getTeam2Id()), match.getTeam2Id(), match.isTeam2Ready()),
                 match.getCurrentBanTurnTeamId(),
                 bannedMaps,
                 remainingMaps,

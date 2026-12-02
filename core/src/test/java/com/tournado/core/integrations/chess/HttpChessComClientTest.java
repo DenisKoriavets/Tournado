@@ -97,10 +97,46 @@ class HttpChessComClientTest {
     void givenArchiveWithNoMatchingOr404_findMatchResult_shouldReturnNotFound() {
         server.expect(requestTo("https://api.chess.com/pub/player/alicekma/games/2026/11"))
                 .andRespond(withResourceNotFound());
+        server.expect(requestTo("https://api.chess.com/pub/player/bobkpi/games/2026/11"))
+                .andRespond(withResourceNotFound());
 
         ChessSyncOutcome outcome = client.findMatchResult("AliceKMA", "BobKPI", MATCH_STARTED_AT);
 
         assertThat(outcome).usingRecursiveComparison().isEqualTo(ChessSyncOutcome.notFound());
+        server.verify();
+    }
+
+    @Test
+    void givenPrimaryPlayerArchive404AndOpponentHasGame_findMatchResult_shouldFallbackToOpponentArchive() {
+        String archiveJson = """
+                {
+                  "games": [
+                    {
+                      "url": "https://www.chess.com/game/live/55555555",
+                      "end_time": 1795350000,
+                      "white": { "username": "AliceKMA", "result": "win" },
+                      "black": { "username": "BobKPI", "result": "resigned" }
+                    }
+                  ]
+                }
+                """;
+        server.expect(requestTo("https://api.chess.com/pub/player/alicekma/games/2026/11"))
+                .andRespond(withResourceNotFound());
+        server.expect(requestTo("https://api.chess.com/pub/player/bobkpi/games/2026/11"))
+                .andRespond(withSuccess(archiveJson, MediaType.APPLICATION_JSON));
+
+        ChessSyncOutcome outcome = client.findMatchResult("AliceKMA", "BobKPI", MATCH_STARTED_AT);
+
+        assertThat(outcome).usingRecursiveComparison().isEqualTo(
+                ChessSyncOutcome.finishedWin(
+                        "https://www.chess.com/game/live/55555555",
+                        "AliceKMA",
+                        "BobKPI",
+                        new BigDecimal("1.0"),
+                        new BigDecimal("0.0"),
+                        "AliceKMA"
+                )
+        );
         server.verify();
     }
 

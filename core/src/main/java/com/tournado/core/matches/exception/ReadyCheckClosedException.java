@@ -6,10 +6,10 @@ import org.springframework.http.HttpStatus;
 public class ReadyCheckClosedException extends DomainException {
 
     public ReadyCheckClosedException() {
-        super(
-                HttpStatus.CONFLICT,
-                "READY_CHECK_CLOSED",
-                "Ready check deadline (10 minutes) has already expired."
-        );
+        this("Ready check deadline (10 minutes) has already expired.");
+    }
+
+    public ReadyCheckClosedException(String message) {
+        super(HttpStatus.CONFLICT, "READY_CHECK_CLOSED", message);
     }
 }

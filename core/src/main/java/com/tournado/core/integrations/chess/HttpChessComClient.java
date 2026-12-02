@@ -88,16 +88,28 @@ public class HttpChessComClient implements ChessGameSyncClient {
         months.add(startYm);
 
         for (YearMonth ym : months) {
-            ChessSyncOutcome outcome = queryMonthArchive(p1, p2, ym, matchStartedAt);
+            ChessSyncOutcome outcome = queryMonthArchive(p1, p1, p2, ym, matchStartedAt);
             if (outcome.status() != ChessSyncOutcome.Status.NOT_FOUND) {
                 return outcome;
+            }
+            if (!p1.equals(p2)) {
+                ChessSyncOutcome fallbackOutcome = queryMonthArchive(p2, p1, p2, ym, matchStartedAt);
+                if (fallbackOutcome.status() != ChessSyncOutcome.Status.NOT_FOUND) {
+                    return fallbackOutcome;
+                }
             }
         }
         return ChessSyncOutcome.notFound();
     }
 
-    private ChessSyncOutcome queryMonthArchive(String p1, String p2, YearMonth ym, Instant matchStartedAt) {
-        String url = baseUrl + String.format("/pub/player/%s/games/%04d/%02d", p1, ym.getYear(), ym.getMonthValue());
+    private ChessSyncOutcome queryMonthArchive(
+            String archiveOwner,
+            String p1,
+            String p2,
+            YearMonth ym,
+            Instant matchStartedAt) {
+        String url = baseUrl + String.format(
+                "/pub/player/%s/games/%04d/%02d", archiveOwner, ym.getYear(), ym.getMonthValue());
         try {
             ArchiveResponse archive = restClient.get()
                     .uri(url)

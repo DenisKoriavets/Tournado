@@ -159,6 +159,7 @@ class BracketControllerTest {
 
     @Test
     void givenTournamentNotCompleted_exportStandings_shouldReturn409ProblemDetail() throws Exception {
+        ProblemDetail expected = buildTournamentNotCompletedProblemDetail();
         when(currentUserProvider.requireCurrentUser()).thenReturn(ORGANIZER_AUTH_USER);
         when(standingsCsvExportService.exportStandingsCsv(TOURNAMENT_ID, ORGANIZER_USER_ID))
                 .thenThrow(new TournamentNotCompletedException(TOURNAMENT_ID));
@@ -168,6 +169,8 @@ class BracketControllerTest {
                 .andReturn();
 
         ProblemDetail actual = objectMapper.readValue(result.getResponse().getContentAsString(), ProblemDetail.class);
-        assertThat(actual.getProperties()).containsEntry("code", "TOURNAMENT_NOT_COMPLETED");
+        assertThat(actual.getProperties()).containsKey("timestamp");
+        actual.getProperties().remove("timestamp");
+        assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
     }
 }

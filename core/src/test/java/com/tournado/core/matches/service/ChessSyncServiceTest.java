@@ -12,9 +12,7 @@ import com.tournado.core.matches.exception.MatchAccessDeniedException;
 import com.tournado.core.matches.exception.ScoreEntryNotAvailableException;
 import com.tournado.core.matches.repository.ChessImportLogRepository;
 import com.tournado.core.matches.repository.MatchRepository;
-import com.tournado.core.teams.service.TeamMemberView;
 import com.tournado.core.teams.service.TeamQueryService;
-import com.tournado.core.teams.service.TeamView;
 import com.tournado.core.tournaments.service.TournamentParticipantsQueryService;
 import com.tournado.core.tournaments.service.TournamentQueryService;
 import java.math.BigDecimal;
@@ -79,12 +77,12 @@ class ChessSyncServiceTest {
 
     @Test
     void givenCompletedWinOnChessCom_syncMatch_shouldLogImportCompleteMatchAndReturnWinner() {
-        MatchEntity match = buildInProgressChessMatch();
-        Map<UUID, TeamView> teams = buildChessTeams();
+        MatchEntity match = buildInProgressChessMatchEntity();
+        when(matchRepository.findById(MATCH_ID)).thenReturn(Optional.of(match));
         when(matchRepository.findByIdForUpdate(MATCH_ID)).thenReturn(Optional.of(match));
         when(tournamentQueryService.findTournamentById(CHESS_TOURNAMENT_ID))
                 .thenReturn(Optional.of(buildChessTournamentResponse()));
-        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(teams);
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeamsById());
         when(chessImportLogRepository.findByMatchId(MATCH_ID)).thenReturn(Optional.empty());
         when(chessGameSyncClient.findMatchResult("alice_chess", "bob_chess", NOW))
                 .thenReturn(ChessSyncOutcome.finishedWin(
@@ -100,9 +98,10 @@ class ChessSyncServiceTest {
 
         ArgumentCaptor<ChessImportLogEntity> logCaptor = ArgumentCaptor.forClass(ChessImportLogEntity.class);
         verify(chessImportLogRepository).save(logCaptor.capture());
-        assertThat(logCaptor.getValue().getMatchId()).isEqualTo(MATCH_ID);
-        assertThat(logCaptor.getValue().getExternalGameUrl()).isEqualTo("https://www.chess.com/game/live/12345678");
-        assertThat(logCaptor.getValue().getWhiteUsername()).isEqualTo("alice_chess");
+        assertThat(logCaptor.getValue())
+                .usingRecursiveComparison()
+                .ignoringFields("id")
+                .isEqualTo(buildExpectedChessImportLog("https://www.chess.com/game/live/12345678"));
         verify(matchResultService).completeMatch(MATCH_ID, TEAM1_ID);
         assertThat(response).usingRecursiveComparison().isEqualTo(
                 new ChessSyncResponse(
@@ -117,11 +116,11 @@ class ChessSyncServiceTest {
 
     @Test
     void givenGameNotPlayedYet_syncMatch_shouldKeepInProgressAndReturnPending() {
-        MatchEntity match = buildInProgressChessMatch();
-        when(matchRepository.findByIdForUpdate(MATCH_ID)).thenReturn(Optional.of(match));
+        MatchEntity match = buildInProgressChessMatchEntity();
+        when(matchRepository.findById(MATCH_ID)).thenReturn(Optional.of(match));
         when(tournamentQueryService.findTournamentById(CHESS_TOURNAMENT_ID))
                 .thenReturn(Optional.of(buildChessTournamentResponse()));
-        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeams());
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeamsById());
         when(chessImportLogRepository.findByMatchId(MATCH_ID)).thenReturn(Optional.empty());
         when(chessGameSyncClient.findMatchResult("alice_chess", "bob_chess", NOW))
                 .thenReturn(ChessSyncOutcome.notFound());
@@ -137,11 +136,11 @@ class ChessSyncServiceTest {
 
     @Test
     void givenDrawOnChessCom_syncMatch_shouldKeepInProgressAndNotAdvanceWinner() {
-        MatchEntity match = buildInProgressChessMatch();
-        when(matchRepository.findByIdForUpdate(MATCH_ID)).thenReturn(Optional.of(match));
+        MatchEntity match = buildInProgressChessMatchEntity();
+        when(matchRepository.findById(MATCH_ID)).thenReturn(Optional.of(match));
         when(tournamentQueryService.findTournamentById(CHESS_TOURNAMENT_ID))
                 .thenReturn(Optional.of(buildChessTournamentResponse()));
-        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeams());
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeamsById());
         when(chessImportLogRepository.findByMatchId(MATCH_ID)).thenReturn(Optional.empty());
         when(chessGameSyncClient.findMatchResult("alice_chess", "bob_chess", NOW))
                 .thenReturn(ChessSyncOutcome.draw(
@@ -166,11 +165,11 @@ class ChessSyncServiceTest {
 
     @Test
     void givenUnavailableChessComApi_syncMatch_shouldThrowChessApiUnavailableException() {
-        MatchEntity match = buildInProgressChessMatch();
-        when(matchRepository.findByIdForUpdate(MATCH_ID)).thenReturn(Optional.of(match));
+        MatchEntity match = buildInProgressChessMatchEntity();
+        when(matchRepository.findById(MATCH_ID)).thenReturn(Optional.of(match));
         when(tournamentQueryService.findTournamentById(CHESS_TOURNAMENT_ID))
                 .thenReturn(Optional.of(buildChessTournamentResponse()));
-        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeams());
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeamsById());
         when(chessImportLogRepository.findByMatchId(MATCH_ID)).thenReturn(Optional.empty());
         when(chessGameSyncClient.findMatchResult("alice_chess", "bob_chess", NOW))
                 .thenReturn(ChessSyncOutcome.unavailable());
@@ -182,9 +181,9 @@ class ChessSyncServiceTest {
 
     @Test
     void givenNonParticipantNonOrganizer_syncMatch_shouldThrowMatchAccessDeniedException() {
-        MatchEntity match = buildInProgressChessMatch();
-        when(matchRepository.findByIdForUpdate(MATCH_ID)).thenReturn(Optional.of(match));
-        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeams());
+        MatchEntity match = buildInProgressChessMatchEntity();
+        when(matchRepository.findById(MATCH_ID)).thenReturn(Optional.of(match));
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeamsById());
         when(tournamentParticipantsQueryService.findOrganizerId(CHESS_TOURNAMENT_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> chessSyncService.syncMatch(MATCH_ID, OUTSIDER_USER_ID))
@@ -195,7 +194,7 @@ class ChessSyncServiceTest {
     @Test
     void givenCs2Match_syncMatch_shouldThrowScoreEntryNotAvailableException() {
         MatchEntity match = buildInProgressCs2MatchEntity();
-        when(matchRepository.findByIdForUpdate(MATCH_ID)).thenReturn(Optional.of(match));
+        when(matchRepository.findById(MATCH_ID)).thenReturn(Optional.of(match));
         when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildTeamsById());
         when(tournamentQueryService.findTournamentById(CS2_TOURNAMENT_ID))
                 .thenReturn(Optional.of(buildCs2TournamentResponse()));
@@ -207,12 +206,11 @@ class ChessSyncServiceTest {
 
     @Test
     void givenScheduledPollWithUnavailableApi_syncActiveChessMatches_shouldSwallowFailureWithoutDisputing() {
-        MatchEntity match = buildInProgressChessMatch();
+        MatchEntity match = buildInProgressChessMatchEntity();
         when(matchRepository.findByStatus(MatchStatus.IN_PROGRESS)).thenReturn(List.of(match));
-        when(matchRepository.findByIdForUpdate(MATCH_ID)).thenReturn(Optional.of(match));
         when(tournamentQueryService.findTournamentById(CHESS_TOURNAMENT_ID))
                 .thenReturn(Optional.of(buildChessTournamentResponse()));
-        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeams());
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeamsById());
         when(chessImportLogRepository.findByMatchId(MATCH_ID)).thenReturn(Optional.empty());
         when(chessGameSyncClient.findMatchResult("alice_chess", "bob_chess", NOW))
                 .thenReturn(ChessSyncOutcome.unavailable());
@@ -222,39 +220,26 @@ class ChessSyncServiceTest {
         verifyNoInteractions(matchResultService);
     }
 
-    private MatchEntity buildInProgressChessMatch() {
-        MatchEntity match = buildPendingMatchEntity();
-        match.setTournamentId(CHESS_TOURNAMENT_ID);
-        match.setStatus(MatchStatus.IN_PROGRESS);
-        match.setTeam1Ready(true);
-        match.setTeam2Ready(true);
-        return match;
-    }
+    @Test
+    void givenScheduledPollWithNonChessAndFailingChessMatch_syncActiveChessMatches_shouldIsolateFailures() {
+        MatchEntity cs2Match = buildInProgressCs2MatchEntity();
+        MatchEntity chessMatch = buildInProgressChessMatchEntity();
+        chessMatch.setId(NEXT_MATCH_ID);
+        when(matchRepository.findByStatus(MatchStatus.IN_PROGRESS)).thenReturn(List.of(cs2Match, chessMatch));
+        when(tournamentQueryService.findTournamentById(CS2_TOURNAMENT_ID))
+                .thenReturn(Optional.of(buildCs2TournamentResponse()));
+        when(tournamentQueryService.findTournamentById(CHESS_TOURNAMENT_ID))
+                .thenReturn(Optional.of(buildChessTournamentResponse()));
+        when(chessImportLogRepository.findByMatchId(NEXT_MATCH_ID)).thenReturn(Optional.empty());
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeamsById());
+        when(chessGameSyncClient.findMatchResult("alice_chess", "bob_chess", NOW))
+                .thenReturn(ChessSyncOutcome.draw("https://www.chess.com/game/live/77777777", "alice_chess", "bob_chess"));
+        when(matchRepository.findByIdForUpdate(NEXT_MATCH_ID)).thenReturn(Optional.of(chessMatch));
 
-    private Map<UUID, TeamView> buildChessTeams() {
-        return Map.of(
-                TEAM1_ID,
-                new TeamView(
-                        TEAM1_ID,
-                        TEAM1_NAME,
-                        Discipline.CHESS,
-                        CAPTAIN1_ID,
-                        1,
-                        1,
-                        true,
-                        List.of(new TeamMemberView(CAPTAIN1_ID, "Alice", true, null, null, "alice_chess"))
-                ),
-                TEAM2_ID,
-                new TeamView(
-                        TEAM2_ID,
-                        TEAM2_NAME,
-                        Discipline.CHESS,
-                        CAPTAIN2_ID,
-                        1,
-                        1,
-                        true,
-                        List.of(new TeamMemberView(CAPTAIN2_ID, "Bob", true, null, null, "bob_chess"))
-                )
-        );
+        chessSyncService.syncActiveChessMatches();
+
+        verify(chessImportLogRepository).save(any(ChessImportLogEntity.class));
+        verify(matchResultService).markDisputed(NEXT_MATCH_ID);
+        verify(matchRepository, never()).findByIdForUpdate(MATCH_ID);
     }
 }

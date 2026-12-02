@@ -155,6 +155,7 @@ CREATE TABLE tournaments (
     registration_deadline_at TIMESTAMPTZ NOT NULL,
     check_in_opens_at TIMESTAMPTZ NOT NULL,
     start_time_at TIMESTAMPTZ NOT NULL,
+    auto_start_attempted_at TIMESTAMPTZ NULL,
     
     cs2_server_connect TEXT NULL,
     created_by_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,

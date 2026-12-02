@@ -417,9 +417,11 @@
     "externalGameUrl": "https://www.chess.com/game/live/12345678",
     "whiteScore": 1.0,
     "blackScore": 0.0,
-    "winnerTeamId": "e4b2d184-f376-476c-9226-64d852a39a01"
+    "winnerTeamId": "e4b2d184-f376-476c-9226-64d852a39a01",
+    "status": "IMPORTED"
   }
   ```
+  *Note:* `status` is one of `IMPORTED`, `PENDING_RESULT`, `DRAW`, `UNAVAILABLE`.
 
 ---
 

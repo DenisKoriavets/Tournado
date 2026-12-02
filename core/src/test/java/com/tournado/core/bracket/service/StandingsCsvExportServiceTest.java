@@ -10,8 +10,6 @@ import com.tournado.core.matches.service.MatchBracketService;
 import com.tournado.core.teams.service.TeamQueryService;
 import com.tournado.core.teams.service.TeamView;
 import com.tournado.core.tournaments.api.dto.TournamentResponse;
-import com.tournado.core.tournaments.domain.TournamentFormat;
-import com.tournado.core.tournaments.domain.TournamentStatus;
 import com.tournado.core.tournaments.exception.OnlyOrganizerAllowedException;
 import com.tournado.core.tournaments.service.RosterEntryView;
 import com.tournado.core.tournaments.service.TournamentParticipantsQueryService;
@@ -111,14 +109,12 @@ class StandingsCsvExportServiceTest {
         when(bracketRepository.findByTournamentId(TOURNAMENT_ID)).thenReturn(Optional.of(bracket));
         when(matchBracketService.findMatchesByTournamentId(TOURNAMENT_ID)).thenReturn(matches);
         when(teamQueryService.findTeamsByIds(Set.of(TEAM_1_ID, TEAM_2_ID, TEAM_3_ID, TEAM_4_ID))).thenReturn(teams);
-        when(tournamentParticipantsQueryService.findLockedRoster(TOURNAMENT_ID, TEAM_1_ID))
-                .thenReturn(List.of(new RosterEntryView(UUID.randomUUID(), "Гравець1", "id1", true)));
-        when(tournamentParticipantsQueryService.findLockedRoster(TOURNAMENT_ID, TEAM_3_ID))
-                .thenReturn(List.of(new RosterEntryView(UUID.randomUUID(), "Титан1", "id3", true)));
-        when(tournamentParticipantsQueryService.findLockedRoster(TOURNAMENT_ID, TEAM_2_ID))
-                .thenReturn(List.of(new RosterEntryView(UUID.randomUUID(), "Сокіл1", "id2", true)));
-        when(tournamentParticipantsQueryService.findLockedRoster(TOURNAMENT_ID, TEAM_4_ID))
-                .thenReturn(List.of(new RosterEntryView(UUID.randomUUID(), "Вовк1", "id4", true)));
+        when(tournamentParticipantsQueryService.findLockedRostersByTournamentId(TOURNAMENT_ID)).thenReturn(Map.of(
+                TEAM_1_ID, List.of(new RosterEntryView(UUID.randomUUID(), "Гравець1", "id1", true)),
+                TEAM_3_ID, List.of(new RosterEntryView(UUID.randomUUID(), "Титан1", "id3", true)),
+                TEAM_2_ID, List.of(new RosterEntryView(UUID.randomUUID(), "Сокіл1", "id2", true)),
+                TEAM_4_ID, List.of(new RosterEntryView(UUID.randomUUID(), "Вовк1", "id4", true))
+        ));
 
         byte[] csvBytes = exportService.exportStandingsCsv(TOURNAMENT_ID, ORGANIZER_USER_ID);
         String csv = new String(csvBytes, StandardCharsets.UTF_8);
@@ -133,13 +129,37 @@ class StandingsCsvExportServiceTest {
         );
     }
 
-    private TournamentResponse buildCompletedTournamentResponse() {
-        TournamentResponse base = buildInProgressTournamentResponse();
-        return new TournamentResponse(
-                base.id(), base.publicSlug(), base.name(), base.description(), base.discipline(),
-                base.teamSize(), TournamentFormat.SINGLE_ELIMINATION, base.slotLimit(),
-                TournamentStatus.COMPLETED, base.registrationDeadlineAt(), base.checkInOpensAt(),
-                base.startTimeAt(), base.cs2ServerConnect(), base.mapPool(), base.registeredTeamsCount(), base.createdAt()
+    @Test
+    void givenFormulaInjectionCharactersInTeamAndPlayerNames_exportStandingsCsv_shouldNeutralizeFormulas() {
+        BracketEntity bracket = new BracketEntity();
+        bracket.setId(BRACKET_ID);
+        bracket.setTournamentId(TOURNAMENT_ID);
+        bracket.setTotalRounds(1);
+        List<BracketMatchView> matches = List.of(
+                new BracketMatchView(MATCH_R1_1_ID, 1, 1, TEAM_1_ID, TEAM_2_ID, TEAM_1_ID, MatchStatus.COMPLETED, false)
+        );
+        Map<UUID, TeamView> teams = Map.of(
+                TEAM_1_ID, new TeamView(TEAM_1_ID, "=CMD|' /C calc'!A0", Discipline.CS2, ORGANIZER_USER_ID, 1, 5, true, List.of()),
+                TEAM_2_ID, new TeamView(TEAM_2_ID, "+SUM(1,2)", Discipline.CS2, OTHER_USER_ID, 1, 5, true, List.of())
+        );
+        when(tournamentQueryService.findTournamentById(TOURNAMENT_ID))
+                .thenReturn(Optional.of(buildCompletedTournamentResponse()));
+        when(tournamentParticipantsQueryService.findOrganizerId(TOURNAMENT_ID))
+                .thenReturn(Optional.of(ORGANIZER_USER_ID));
+        when(bracketRepository.findByTournamentId(TOURNAMENT_ID)).thenReturn(Optional.of(bracket));
+        when(matchBracketService.findMatchesByTournamentId(TOURNAMENT_ID)).thenReturn(matches);
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM_1_ID, TEAM_2_ID))).thenReturn(teams);
+        when(tournamentParticipantsQueryService.findLockedRostersByTournamentId(TOURNAMENT_ID)).thenReturn(Map.of(
+                TEAM_1_ID, List.of(new RosterEntryView(UUID.randomUUID(), "@evil_player", "id1", true)),
+                TEAM_2_ID, List.of(new RosterEntryView(UUID.randomUUID(), "-dash_player", "id2", true))
+        ));
+
+        String csv = new String(exportService.exportStandingsCsv(TOURNAMENT_ID, ORGANIZER_USER_ID), StandardCharsets.UTF_8);
+
+        assertThat(csv.substring(1)).isEqualTo(
+                "Place,Team Name,Players\n"
+                        + "1,'=CMD|' /C calc'!A0,'@evil_player\n"
+                        + "2,\"'+SUM(1,2)\",'-dash_player\n"
         );
     }
 }

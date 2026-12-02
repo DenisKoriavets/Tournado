@@ -27,7 +27,7 @@ public interface TournamentRepository extends JpaRepository<TournamentEntity, UU
             Instant startTimeAt
     );
 
-    List<TournamentEntity> findByStatusInAndStartTimeAtLessThanEqual(
+    List<TournamentEntity> findByStatusInAndStartTimeAtLessThanEqualAndAutoStartAttemptedAtIsNull(
             Collection<TournamentStatus> statuses,
             Instant startTimeAt
     );

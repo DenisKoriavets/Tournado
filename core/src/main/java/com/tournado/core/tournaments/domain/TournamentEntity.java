@@ -57,6 +57,9 @@ public class TournamentEntity {
     @Column(name = "start_time_at", nullable = false)
     private Instant startTimeAt;
 
+    @Column(name = "auto_start_attempted_at")
+    private Instant autoStartAttemptedAt;
+
     @Column(name = "cs2_server_connect", columnDefinition = "TEXT")
     private String cs2ServerConnect;
 
@@ -197,6 +200,14 @@ public class TournamentEntity {
 
     public void setStartTimeAt(Instant startTimeAt) {
         this.startTimeAt = startTimeAt;
+    }
+
+    public Instant getAutoStartAttemptedAt() {
+        return autoStartAttemptedAt;
+    }
+
+    public void setAutoStartAttemptedAt(Instant autoStartAttemptedAt) {
+        this.autoStartAttemptedAt = autoStartAttemptedAt;
     }
 
     public String getCs2ServerConnect() {

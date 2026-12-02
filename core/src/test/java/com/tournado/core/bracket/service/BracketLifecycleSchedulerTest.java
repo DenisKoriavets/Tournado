@@ -14,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static com.tournado.core.tournaments.TournamentTestResources.*;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -61,8 +62,6 @@ class BracketLifecycleSchedulerTest {
         doThrow(new BracketAlreadyGeneratedException(TOURNAMENT_ID))
                 .when(bracketService).generateBracketAutomatically(TOURNAMENT_ID);
 
-        scheduler.startDueTournaments();
-
-        verify(bracketService).generateBracketAutomatically(TOURNAMENT_ID);
+        assertThatCode(() -> scheduler.startDueTournaments()).doesNotThrowAnyException();
     }
 }

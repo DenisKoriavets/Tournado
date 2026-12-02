@@ -65,6 +65,8 @@ public class BracketLifecycleScheduler {
                         tournamentId, ex.getMessage());
             } catch (BracketAlreadyGeneratedException ex) {
                 LOG.debug("Bracket already generated concurrently for tournament {}", tournamentId);
+            } catch (RuntimeException ex) {
+                LOG.warn("Failed scheduled auto-start for tournament {}", tournamentId, ex);
             }
         }
     }

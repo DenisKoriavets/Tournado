@@ -42,6 +42,7 @@ export interface MatchRoom {
   remainingMaps: string[]
   decidedMap: string | null
   credentials: MatchCredentials | null
+  ownResultReported?: boolean
 }
 
 export interface ReadyState {

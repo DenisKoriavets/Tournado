@@ -84,12 +84,13 @@ public class TournamentBracketServiceImpl implements TournamentBracketService {
 
         registrationService.lockRostersForTournament(tournamentId);
         List<UUID> checkedInTeamIds = purgeNoShowsAndCollectCheckedIn(tournamentId);
+        tournament.setAutoStartAttemptedAt(Instant.now(clock));
 
         if (checkedInTeamIds.size() < minTeams) {
             if (tournament.getStatus() == TournamentStatus.REGISTRATION_OPEN) {
                 tournament.setStatus(TournamentStatus.CHECK_IN_ACTIVE);
-                tournamentRepository.save(tournament);
             }
+            tournamentRepository.save(tournament);
             return Optional.empty();
         }
 
@@ -101,7 +102,8 @@ public class TournamentBracketServiceImpl implements TournamentBracketService {
     @Override
     @Transactional(readOnly = true)
     public List<UUID> findTournamentIdsDueForStart(Instant now) {
-        return tournamentRepository.findByStatusInAndStartTimeAtLessThanEqual(DUE_FOR_START_STATUSES, now).stream()
+        return tournamentRepository.findByStatusInAndStartTimeAtLessThanEqualAndAutoStartAttemptedAtIsNull(
+                        DUE_FOR_START_STATUSES, now).stream()
                 .map(TournamentEntity::getId)
                 .toList();
     }
