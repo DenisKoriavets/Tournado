@@ -40,6 +40,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,6 +56,7 @@ public class BracketService {
     private final TournamentQueryService tournamentQueryService;
     private final MatchBracketService matchBracketService;
     private final TeamQueryService teamQueryService;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final Random random;
 
@@ -66,6 +68,7 @@ public class BracketService {
             TournamentQueryService tournamentQueryService,
             MatchBracketService matchBracketService,
             TeamQueryService teamQueryService,
+            ApplicationEventPublisher eventPublisher,
             Clock clock) {
         this(
                 bracketRepository,
@@ -74,6 +77,7 @@ public class BracketService {
                 tournamentQueryService,
                 matchBracketService,
                 teamQueryService,
+                eventPublisher,
                 clock,
                 new Random()
         );
@@ -86,6 +90,7 @@ public class BracketService {
             TournamentQueryService tournamentQueryService,
             MatchBracketService matchBracketService,
             TeamQueryService teamQueryService,
+            ApplicationEventPublisher eventPublisher,
             Clock clock,
             Random random) {
         this.bracketRepository = bracketRepository;
@@ -94,6 +99,7 @@ public class BracketService {
         this.tournamentQueryService = tournamentQueryService;
         this.matchBracketService = matchBracketService;
         this.teamQueryService = teamQueryService;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.random = random;
     }
@@ -214,6 +220,7 @@ public class BracketService {
         }
 
         matchBracketService.createBracketMatches(allMatches);
+        eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
 
         return new GenerateBracketResponse(
                 savedBracket.getId(),
@@ -263,6 +270,7 @@ public class BracketService {
                     winnerTeamId,
                     readyDeadline
             );
+            eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
             return;
         }
 
@@ -273,10 +281,12 @@ public class BracketService {
                 .anyMatch(m -> m.status() == MatchStatus.DISPUTED
                         || (m.status() != MatchStatus.COMPLETED && m.status() != MatchStatus.FORFEIT));
         if (hasUnresolvedOtherMatches) {
+            eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
             return;
         }
         finalizeTournamentStandings(tournamentId, bracket.getTotalRounds(), winnerTeamId);
         tournamentBracketService.completeTournament(tournamentId);
+        eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
     }
 
     @Transactional(readOnly = true)

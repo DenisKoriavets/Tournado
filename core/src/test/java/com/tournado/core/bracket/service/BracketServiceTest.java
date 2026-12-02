@@ -31,6 +31,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import static com.tournado.core.bracket.BracketTestResources.*;
 import static org.assertj.core.api.Assertions.*;
@@ -57,6 +58,9 @@ class BracketServiceTest {
     @Mock
     private TeamQueryService teamQueryService;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     @Captor
     private ArgumentCaptor<List<BracketMatchSeed>> matchSeedsCaptor;
 
@@ -76,6 +80,7 @@ class BracketServiceTest {
                 tournamentQueryService,
                 matchBracketService,
                 teamQueryService,
+                eventPublisher,
                 fixedClock,
                 seededRandom
         );

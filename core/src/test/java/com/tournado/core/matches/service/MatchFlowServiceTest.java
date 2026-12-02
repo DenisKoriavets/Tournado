@@ -36,6 +36,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import static com.tournado.core.matches.MatchTestResources.*;
 import static org.assertj.core.api.Assertions.*;
@@ -65,6 +66,9 @@ class MatchFlowServiceTest {
     @Mock
     private TournamentParticipantsQueryService tournamentParticipantsQueryService;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private MatchFlowService matchFlowService;
 
     @BeforeEach
@@ -78,6 +82,7 @@ class MatchFlowServiceTest {
                 teamQueryService,
                 tournamentQueryService,
                 tournamentParticipantsQueryService,
+                eventPublisher,
                 fixedClock
         );
     }

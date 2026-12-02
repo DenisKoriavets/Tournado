@@ -36,7 +36,7 @@ public abstract class IntegrationTestBase {
      * {@code @ServiceConnection} points spring.datasource.* at the container.
      */
     @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    public static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
     static {
         POSTGRES.start();

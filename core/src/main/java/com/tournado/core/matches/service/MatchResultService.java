@@ -118,6 +118,7 @@ public class MatchResultService implements MatchQueryService, MatchOutcomeServic
         }
         match.setStatus(MatchStatus.DISPUTED);
         matchRepository.save(match);
+        eventPublisher.publishEvent(new MatchRoomUpdatedEvent(matchId));
     }
 
     @Override
@@ -189,8 +190,10 @@ public class MatchResultService implements MatchQueryService, MatchOutcomeServic
                 next.setTeam2Id(winnerTeamId);
             }
             matchRepository.save(next);
+            eventPublisher.publishEvent(new MatchRoomUpdatedEvent(next.getId()));
         });
 
+        eventPublisher.publishEvent(new MatchRoomUpdatedEvent(match.getId()));
         eventPublisher.publishEvent(new MatchCompletedEvent(
                 match.getId(), match.getTournamentId(), winnerTeamId, nextMatch.isEmpty()));
     }

@@ -33,10 +33,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,6 +60,7 @@ public class MatchFlowService {
     private final TeamQueryService teamQueryService;
     private final TournamentQueryService tournamentQueryService;
     private final TournamentParticipantsQueryService tournamentParticipantsQueryService;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
     public MatchFlowService(
@@ -66,6 +71,7 @@ public class MatchFlowService {
             TeamQueryService teamQueryService,
             TournamentQueryService tournamentQueryService,
             TournamentParticipantsQueryService tournamentParticipantsQueryService,
+            ApplicationEventPublisher eventPublisher,
             Clock clock) {
         this.matchRepository = matchRepository;
         this.matchBanRepository = matchBanRepository;
@@ -74,7 +80,46 @@ public class MatchFlowService {
         this.teamQueryService = teamQueryService;
         this.tournamentQueryService = tournamentQueryService;
         this.tournamentParticipantsQueryService = tournamentParticipantsQueryService;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<MatchRoomEvent> findPublicRoomEvent(UUID matchId) {
+        return matchRepository.findById(matchId).map(match -> {
+            Set<UUID> teamIds = Stream.of(match.getTeam1Id(), match.getTeam2Id())
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            Map<UUID, TeamView> teamsById = teamIds.isEmpty() ? Map.of() : teamQueryService.findTeamsByIds(teamIds);
+            TournamentResponse tournament = findTournamentOrThrow(match.getTournamentId());
+            List<MatchBanEntity> bans = matchBanRepository.findByMatchIdOrderByBanOrderAsc(match.getId());
+            List<BannedMapResponse> bannedMaps = bans.stream()
+                    .map(ban -> new BannedMapResponse(ban.getMapName(), ban.getTeamId(), ban.getBanOrder()))
+                    .toList();
+            Set<String> bannedMapNames = bans.stream().map(MatchBanEntity::getMapName).collect(Collectors.toSet());
+            List<String> remainingMaps = tournament.mapPool().stream()
+                    .filter(map -> !bannedMapNames.contains(map))
+                    .toList();
+            boolean credentialsAvailable = matchCredentialsRepository.findByMatchId(match.getId()).isPresent();
+
+            return new MatchRoomEvent(
+                    match.getId(),
+                    match.getTournamentId(),
+                    match.getStatus(),
+                    tournament.discipline(),
+                    match.getReadyDeadlineAt(),
+                    match.getBanDeadlineAt(),
+                    toTeamState(teamsById.get(match.getTeam1Id()), match.getTeam1Id(), match.isTeam1Ready()),
+                    toTeamState(teamsById.get(match.getTeam2Id()), match.getTeam2Id(), match.isTeam2Ready()),
+                    match.getCurrentBanTurnTeamId(),
+                    bannedMaps,
+                    remainingMaps,
+                    match.getDecidedMap(),
+                    credentialsAvailable,
+                    match.getWinnerTeamId(),
+                    Instant.now(clock)
+            );
+        });
     }
 
     @Transactional(readOnly = true)
@@ -117,6 +162,7 @@ public class MatchFlowService {
                 startPreMatchPhase(match, tournament, now);
             }
             matchRepository.save(match);
+            eventPublisher.publishEvent(new MatchRoomUpdatedEvent(match.getId()));
         }
 
         return new ReadyResponse(isTeam1 ? match.isTeam1Ready() : match.isTeam2Ready());
@@ -206,6 +252,7 @@ public class MatchFlowService {
             match.setBanDeadlineAt(now.plus(BAN_TURN_WINDOW));
         }
         matchRepository.save(match);
+        eventPublisher.publishEvent(new MatchRoomUpdatedEvent(match.getId()));
 
         Map<UUID, TeamView> teamsById = teamQueryService.findTeamsByIds(Set.of(match.getTeam1Id(), match.getTeam2Id()));
         return toRoomResponse(match, tournament, teamsById, requestingUserId);

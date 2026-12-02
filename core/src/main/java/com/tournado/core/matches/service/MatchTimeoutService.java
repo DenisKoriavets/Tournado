@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,16 +20,19 @@ public class MatchTimeoutService {
     private final MatchRepository matchRepository;
     private final MatchResultService matchResultService;
     private final MatchFlowService matchFlowService;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
     public MatchTimeoutService(
             MatchRepository matchRepository,
             MatchResultService matchResultService,
             MatchFlowService matchFlowService,
+            ApplicationEventPublisher eventPublisher,
             Clock clock) {
         this.matchRepository = matchRepository;
         this.matchResultService = matchResultService;
         this.matchFlowService = matchFlowService;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
     }
 
@@ -72,5 +76,7 @@ public class MatchTimeoutService {
         match.setStatus(MatchStatus.FORFEIT);
         match.setWinnerTeamId(null);
         matchRepository.save(match);
+        eventPublisher.publishEvent(new MatchRoomUpdatedEvent(match.getId()));
+        eventPublisher.publishEvent(new MatchCompletedEvent(match.getId(), match.getTournamentId(), null, false));
     }
 }

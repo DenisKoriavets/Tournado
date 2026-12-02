@@ -596,8 +596,8 @@ As defined in **ADR-0005**, WebSockets use STOMP over SockJS with a server-side 
 
 | Destination | Purpose | Payload Schema |
 | :--- | :--- | :--- |
-| `/topic/matches/{matchId}/room` | Broadcasts live pre-match events (Ready Check, Map Veto bans, Game Credentials reveal). | `MatchRoomEventDTO` |
-| `/topic/tournaments/{tournamentId}/bracket` | Broadcasts bracket node updates when matches start or complete. | `BracketUpdateEventDTO` |
+| `/topic/matches/{matchId}/room` | Broadcasts live pre-match events (Ready Check, Map Veto bans, Game Credentials availability, match completion). | `MatchRoomEventDTO` — `{ "matchId", "tournamentId", "status", "discipline", "readyDeadlineAt", "banDeadlineAt", "team1", "team2", "currentBanTurnTeamId", "bannedMaps", "remainingMaps", "decidedMap", "credentialsAvailable", "winnerTeamId", "occurredAt" }`, sent after commit |
+| `/topic/tournaments/{tournamentId}/bracket` | Broadcasts bracket node updates when matches start or complete. | `BracketUpdateEventDTO` — `{ "tournamentId", "status", "rounds", "occurredAt" }`, sent after commit |
 | `/topic/tournaments/{tournamentId}/dashboard` | Real-time organizer dashboard counter updates (disputes, active matches). | `DashboardEventDTO` — `{ "type": "DISPUTE_OPENED" \| "DISPUTE_AI_ANALYZED" \| "DISPUTE_RESOLVED", "tournamentId", "matchId", "disputeId", "openDisputesCount", "occurredAt" }`, sent after commit (US-31) |
 | `/user/queue/errors` | Delivers individual client error messages (e.g. invalid ban attempt). | `ProblemDetailDTO` |
 

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import static com.tournado.core.matches.MatchTestResources.*;
 import static org.assertj.core.api.Assertions.*;
@@ -31,12 +32,15 @@ class MatchTimeoutServiceTest {
     @Mock
     private MatchFlowService matchFlowService;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private MatchTimeoutService service;
 
     @BeforeEach
     void setUp() {
         Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
-        service = new MatchTimeoutService(matchRepository, matchResultService, matchFlowService, fixedClock);
+        service = new MatchTimeoutService(matchRepository, matchResultService, matchFlowService, eventPublisher, fixedClock);
     }
 
     @Test
