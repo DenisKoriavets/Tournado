@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as bracketApi from '../api/bracket'
 import * as disputesApi from '../api/disputes'
 import * as registrationsApi from '../api/registrations'
 import * as teamsApi from '../api/teams'
@@ -73,7 +74,7 @@ describe('TournamentDrawer component', () => {
   })
 
   it('does not render raw tournament UUID ID in the drawer header', () => {
-    render(<TournamentDrawer tournament={sampleTournament} isOpen={true} onClose={vi.fn()} />)
+    render(<TournamentDrawer onOpenMatch={vi.fn()} tournament={sampleTournament} isOpen={true} onClose={vi.fn()} />)
 
     expect(screen.getByText('KMA Cyber Clash 2026')).toBeInTheDocument()
     expect(screen.queryByText(/ID:\s*3a013827-3de6-4157-8e4d-b9f83a4d6b71/i)).toBeNull()
@@ -98,7 +99,7 @@ describe('TournamentDrawer component', () => {
 
     render(
       <AuthContext.Provider value={authValue}>
-        <TournamentDrawer tournament={sampleTournament} isOpen={true} onClose={vi.fn()} />
+        <TournamentDrawer onOpenMatch={vi.fn()} tournament={sampleTournament} isOpen={true} onClose={vi.fn()} />
       </AuthContext.Provider>
     )
 
@@ -174,6 +175,7 @@ describe('TournamentDrawer component', () => {
     render(
       <AuthContext.Provider value={authValue}>
         <TournamentDrawer
+          onOpenMatch={vi.fn()}
           tournament={sampleTournament}
           isOpen={true}
           onClose={vi.fn()}
@@ -196,7 +198,7 @@ describe('TournamentDrawer component', () => {
         'team-captain-cs2'
       )
       expect(onChanged).toHaveBeenCalledTimes(1)
-      expect(screen.getByText('KMA Legends')).toBeInTheDocument()
+      expect(screen.getAllByText('KMA Legends').length).toBeGreaterThan(0)
       expect(screen.getByText('Команду успішно зареєстровано на турнір.')).toBeInTheDocument()
     })
   })
@@ -248,6 +250,7 @@ describe('TournamentDrawer component', () => {
     render(
       <AuthContext.Provider value={authValue}>
         <TournamentDrawer
+          onOpenMatch={vi.fn()}
           tournament={sampleTournament}
           isOpen={true}
           onClose={vi.fn()}
@@ -302,7 +305,7 @@ describe('TournamentDrawer component', () => {
     }
     return render(
       <AuthContext.Provider value={authValue}>
-        <TournamentDrawer tournament={tournament} isOpen={true} onClose={vi.fn()} />
+        <TournamentDrawer onOpenMatch={vi.fn()} tournament={tournament} isOpen={true} onClose={vi.fn()} />
       </AuthContext.Provider>
     )
   }
@@ -347,5 +350,61 @@ describe('TournamentDrawer component', () => {
 
     expect(screen.queryByText('Blitz 3+2')).not.toBeInTheDocument()
     expect(screen.getByText(/класичний мап-пул відсутній/)).toBeInTheDocument()
+  })
+
+  describe('US-16 captain check-in', () => {
+    const captainTeam: TeamSummary = {
+      id: 'team-registered',
+      name: 'Existing Roster',
+      discipline: 'CS2',
+      captainId: 'captain-1',
+      memberCount: 5,
+      maxMembers: 5,
+      isFull: true
+    }
+    const checkInTournament: Tournament = { ...sampleTournament, status: 'CHECK_IN_ACTIVE' }
+
+    it('sc.1: the captain confirms attendance and the button becomes inactive', async () => {
+      vi.spyOn(teamsApi, 'getMyTeams').mockResolvedValue([captainTeam])
+      vi.spyOn(registrationsApi, 'getTournamentRegistrations')
+        .mockResolvedValueOnce(baseRegistrations)
+        .mockResolvedValueOnce(baseRegistrations)
+        .mockResolvedValue({
+          ...baseRegistrations,
+          teams: [{ ...baseRegistrations.teams[0], status: 'CHECKED_IN' }]
+        })
+      const checkIn = vi
+        .spyOn(bracketApi, 'checkInTeam')
+        .mockResolvedValue({ status: 'CHECKED_IN', checkedInAt: '2026-11-20T17:05:00Z' })
+
+      renderAs(captainUser, checkInTournament)
+      fireEvent.click(screen.getByRole('button', { name: 'Учасники та заявка' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Check-in' }))
+
+      await waitFor(() => expect(checkIn).toHaveBeenCalledWith(sampleTournament.id, 'team-registered'))
+      expect(await screen.findByRole('button', { name: 'Check-in підтверджено' })).toBeDisabled()
+    })
+
+    it('sc.2: before the window opens the button is inactive and the reason is shown', async () => {
+      vi.spyOn(teamsApi, 'getMyTeams').mockResolvedValue([captainTeam])
+      vi.spyOn(registrationsApi, 'getTournamentRegistrations').mockResolvedValue(baseRegistrations)
+
+      renderAs(captainUser, sampleTournament)
+      fireEvent.click(screen.getByRole('button', { name: 'Учасники та заявка' }))
+
+      expect(await screen.findByRole('button', { name: 'Check-in' })).toBeDisabled()
+      expect(screen.getByText(/Вікно Check-in відкриється/)).toBeInTheDocument()
+    })
+
+    it('sc.3: a regular player of the team does not see the check-in button', async () => {
+      vi.spyOn(teamsApi, 'getMyTeams').mockResolvedValue([{ ...captainTeam, captainId: 'someone-else' }])
+      vi.spyOn(registrationsApi, 'getTournamentRegistrations').mockResolvedValue(baseRegistrations)
+
+      renderAs(captainUser, checkInTournament)
+      fireEvent.click(screen.getByRole('button', { name: 'Учасники та заявка' }))
+
+      expect(await screen.findByText('Existing Roster')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Check-in' })).not.toBeInTheDocument()
+    })
   })
 })

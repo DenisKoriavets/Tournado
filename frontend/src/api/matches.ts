@@ -1,4 +1,4 @@
-import type { MatchCredentials, MatchRoom, ReadyState, SubmitScoreResult } from '../types/matches'
+import type { ChessSyncResult, MatchCredentials, MatchRoom, ReadyState, SubmitScoreResult } from '../types/matches'
 import { requestJson } from './http'
 
 const BASE_URL = '/api/v1/matches'
@@ -37,5 +37,12 @@ export function submitMatchScore(
   return requestJson<SubmitScoreResult>(`${BASE_URL}/${encodeURIComponent(matchId)}/scores`, {
     method: 'POST',
     body: JSON.stringify({ team1Score, team2Score })
+  })
+}
+
+/** US-29: asks the server to look for the finished game in the public Chess.com archive right now. */
+export function syncChessMatch(matchId: string): Promise<ChessSyncResult> {
+  return requestJson<ChessSyncResult>(`${BASE_URL}/${encodeURIComponent(matchId)}/chess/sync`, {
+    method: 'POST'
   })
 }

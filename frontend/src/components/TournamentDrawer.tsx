@@ -1,5 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { checkInTeam } from '../api/bracket'
 import { ApiError } from '../api/http'
+import { useRealtimeTopic } from '../api/realtime'
 import {
   getTournamentRegistrations,
   lockTournamentRosters,
@@ -8,11 +10,13 @@ import {
 } from '../api/registrations'
 import { getMyTeams } from '../api/teams'
 import { useAuth } from '../context/AuthContext'
-import type { TournamentRegistrations } from '../types/registrations'
+import type { DashboardEvent } from '../types/matches'
+import type { RegistrationStatus, TournamentRegistrations } from '../types/registrations'
 import type { TeamSummary } from '../types/teams'
 import type { ProblemDetail, Tournament } from '../types/tournament'
 import { DISCIPLINE_CONFIG, STATUS_CONFIG } from '../types/tournament'
 import { formatDateTime } from '../utils/date'
+import { BracketView } from './BracketView'
 import { DisciplineLogo } from './DisciplineLogo'
 import { DisputeCardModal } from './DisputeCardModal'
 import { useOrganizerDisputes } from '../hooks/useOrganizerDisputes'
@@ -34,15 +38,23 @@ interface TournamentDrawerProps {
   isOpen: boolean
   onClose: () => void
   onRegistrationsChanged?: () => void
+  onOpenMatch: (matchId: string) => void
 }
 
-type TabKey = 'overview' | 'schedule' | 'server' | 'participants' | 'disputes'
+type TabKey = 'overview' | 'bracket' | 'schedule' | 'server' | 'participants' | 'disputes'
+
+const REGISTRATION_STATUS_LABELS: Record<RegistrationStatus, string> = {
+  REGISTERED: 'Заявку подано',
+  CHECKED_IN: 'Check-in підтверджено',
+  EXCLUDED: 'Виключено: не пройшла Check-in'
+}
 
 export const TournamentDrawer: React.FC<TournamentDrawerProps> = ({
   tournament,
   isOpen,
   onClose,
-  onRegistrationsChanged
+  onRegistrationsChanged,
+  onOpenMatch
 }) => {
   if (!isOpen || !tournament) return null
   return (
@@ -51,6 +63,7 @@ export const TournamentDrawer: React.FC<TournamentDrawerProps> = ({
       tournament={tournament}
       onClose={onClose}
       onRegistrationsChanged={onRegistrationsChanged}
+      onOpenMatch={onOpenMatch}
     />
   )
 }
@@ -59,15 +72,19 @@ interface TournamentDrawerContentProps {
   tournament: Tournament
   onClose: () => void
   onRegistrationsChanged?: () => void
+  onOpenMatch: (matchId: string) => void
 }
 
 const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
   tournament,
   onClose,
-  onRegistrationsChanged
+  onRegistrationsChanged,
+  onOpenMatch
 }) => {
   const { user, openAuthModal } = useAuth()
-  const [activeTab, setActiveTab] = useState<TabKey>('overview')
+  const [activeTab, setActiveTab] = useState<TabKey>(() =>
+    tournament.status === 'IN_PROGRESS' || tournament.status === 'COMPLETED' ? 'bracket' : 'overview'
+  )
   const [copiedLink, setCopiedLink] = useState(false)
   const [copiedConnect, setCopiedConnect] = useState(false)
 
@@ -88,6 +105,24 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
   // Organizer id comes only from the public registrations endpoint (TournamentResponse has no organizer field).
   const [organizerId, setOrganizerId] = useState<string | null>(null)
   const [openDisputeId, setOpenDisputeId] = useState<string | null>(null)
+  const [checkingInTeamId, setCheckingInTeamId] = useState<string | null>(null)
+  const [chessSyncAlert, setChessSyncAlert] = useState(false)
+
+  // The viewer's teams: captain check-in (US-16), registration (US-12), highlighting own matches (US-21).
+  useEffect(() => {
+    if (!user) return
+    let cancelled = false
+    getMyTeams()
+      .then((teams) => {
+        if (!cancelled) setMyTeams(teams)
+      })
+      .catch(() => {
+        if (!cancelled) setMyTeams([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [user])
 
   useEffect(() => {
     if (!user) return
@@ -110,6 +145,31 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
   const disputesState = useOrganizerDisputes(tournament.id, isOrganizerViewer)
   const showDisputesTab = isOrganizerViewer && !disputesState.forbidden
   const openDisputesCount = disputesState.data?.openDisputesCount ?? 0
+  const reloadDisputes = disputesState.reload
+
+  // US-31 / US-29: the organizer dashboard updates live (new disputes, Chess.com import failures).
+  const handleDashboardEvent = useCallback(
+    (body: unknown) => {
+      if ((body as DashboardEvent | null)?.type === 'CHESS_SYNC_UNAVAILABLE') {
+        setChessSyncAlert(true)
+      } else {
+        reloadDisputes()
+      }
+    },
+    [reloadDisputes]
+  )
+  useRealtimeTopic(isOrganizerViewer ? `/topic/tournaments/${tournament.id}/dashboard` : null, handleDashboardEvent)
+
+  const myTeamIds = useMemo(() => new Set(myTeams.map((t) => t.id)), [myTeams])
+  const disputeIdByMatchId = useMemo(
+    () =>
+      new Map(
+        (disputesState.data?.disputes ?? [])
+          .filter((d) => d.status === 'OPEN')
+          .map((d) => [d.matchId, d.disputeId] as [string, string])
+      ),
+    [disputesState.data]
+  )
 
   // Close on Escape key
   useEffect(() => {
@@ -149,19 +209,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
       } finally {
         if (!cancelled) setIsLoadingRegistrations(false)
       }
-
-      if (user) {
-        try {
-          const teams = await getMyTeams()
-          if (!cancelled) {
-            setMyTeams(teams)
-          }
-        } catch {
-          if (!cancelled) setMyTeams([])
-        }
-      } else if (!cancelled) {
-        setMyTeams([])
-      }
     }
 
     void loadParticipantsData()
@@ -169,7 +216,7 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
     return () => {
       cancelled = true
     }
-  }, [activeTab, tournament.id, user])
+  }, [activeTab, tournament.id])
 
   const eligibleTeams = useMemo(() => {
     if (!user) return []
@@ -272,6 +319,25 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
     }
   }
 
+  const handleCheckIn = async (teamId: string) => {
+    setActionError(null)
+    setActionSuccess(null)
+    setCheckingInTeamId(teamId)
+    try {
+      await checkInTeam(tournament.id, teamId)
+      await refreshParticipants()
+      setActionSuccess('Участь підтверджено: команда потрапить у турнірну сітку.')
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof ApiError
+          ? err.problem
+          : { title: 'Помилка Check-in', status: 500, detail: 'Не вдалося підтвердити участь.' }
+      )
+    } finally {
+      setCheckingInTeamId(null)
+    }
+  }
+
   const discMeta = DISCIPLINE_CONFIG[tournament.discipline] || {
     name: tournament.discipline,
     shortName: tournament.discipline,
@@ -332,6 +398,15 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
   const canModerate =
     isOrganizer && tournament.status !== 'IN_PROGRESS' && tournament.status !== 'COMPLETED'
 
+  // US-16: only the captain of a registered team sees the check-in action.
+  const captainRegistrations =
+    user && registrations
+      ? registrations.teams.filter((item) =>
+          myTeams.some((team) => team.id === item.teamId && team.captainId === user.id)
+        )
+      : []
+  const isCheckInOpen = tournament.status === 'CHECK_IN_ACTIVE'
+
   // US-08: Chess.com has no map pool, even if the backend sends one (time controls are not maps).
   const maps =
     tournament.discipline === 'CHESS'
@@ -342,7 +417,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden animate-fadeIn" role="dialog" aria-modal="true">
-      {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/70 backdrop-blur-sm transition-opacity"
         onClick={onClose}
@@ -350,7 +424,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
         <div className="w-screen max-w-xl bg-[#121620] border-l border-[#1E2536] shadow-2xl flex flex-col justify-between animate-slideInRight">
-          {/* Top Header */}
           <div className="p-6 border-b border-[#1E2536] bg-[#0E121A]">
             <div className="flex items-center justify-between gap-3 mb-3">
               <div className="flex items-center gap-2">
@@ -391,7 +464,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
               {tournament.name}
             </h1>
 
-            {/* Navigation Tabs */}
             <div className="flex flex-wrap items-center gap-1.5 mt-5 border-b border-[#1E2536] -mb-6 pb-2">
               <button
                 type="button"
@@ -403,6 +475,17 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
                 }`}
               >
                 Огляд турніру
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('bracket')}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                  activeTab === 'bracket'
+                    ? 'bg-orange-500/10 text-orange-400 border border-orange-500/30'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {tournament.status === 'COMPLETED' ? 'Сітка та призери' : 'Сітка'}
               </button>
               <button
                 type="button"
@@ -461,11 +544,45 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
             </div>
           </div>
 
-          {/* Tab Content Body */}
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            {chessSyncAlert && isOrganizerViewer && (
+              <div
+                role="alert"
+                className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start justify-between gap-3"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertCircleIcon className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <span>
+                    Не вдалося імпортувати результат з Chess.com: архів зараз недоступний. Матч не
+                    закрито, система повторить перевірку автоматично.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setChessSyncAlert(false)}
+                  className="text-amber-400 hover:text-amber-200 transition shrink-0"
+                  aria-label="Закрити сповіщення про Chess.com"
+                >
+                  <CloseIcon className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {activeTab === 'bracket' && (
+              <BracketView
+                tournament={tournament}
+                isOrganizer={isOrganizerViewer}
+                myTeamIds={myTeamIds}
+                canOpenMatches={Boolean(user)}
+                onOpenMatch={onOpenMatch}
+                disputeIdByMatchId={disputeIdByMatchId}
+                onOpenDispute={setOpenDisputeId}
+                onTournamentChanged={() => onRegistrationsChanged?.()}
+              />
+            )}
+
             {activeTab === 'overview' && (
               <div className="space-y-6">
-                {/* Description */}
                 <div>
                   <h3 className="text-xs uppercase font-mono tracking-wider text-slate-400 mb-2">
                     Опис турніру
@@ -481,7 +598,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
                   )}
                 </div>
 
-                {/* Public Link Share */}
                 <div className="p-4 rounded-xl bg-[#0B0E14] border border-[#1E2536] space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -518,7 +634,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
                   </div>
                 </div>
 
-                {/* Key Metrics Grid */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-3.5 rounded-xl bg-[#0B0E14] border border-[#1E2536]">
                     <div className="text-[11px] text-slate-500 uppercase font-mono">
@@ -549,10 +664,10 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
 
                   <div className="p-3.5 rounded-xl bg-[#0B0E14] border border-[#1E2536]">
                     <div className="text-[11px] text-slate-500 uppercase font-mono">
-                      Правила овертайму
+                      Старт турніру
                     </div>
                     <div className="text-sm font-bold text-slate-300 mt-1">
-                      {tournament.discipline === 'CS2' ? 'MR3 $10k' : 'Standard Rules'}
+                      {formatDateTime(tournament.startTimeAt)}
                     </div>
                   </div>
                 </div>
@@ -561,7 +676,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
 
             {activeTab === 'participants' && (
               <div className="space-y-5">
-                {/* Summary Header */}
                 <div className="p-4 rounded-xl bg-[#0B0E14] border border-[#1E2536] flex items-center justify-between gap-3">
                   <div>
                     <div className="text-[11px] font-mono uppercase text-slate-500">
@@ -580,7 +694,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
                   )}
                 </div>
 
-                {/* Action Feedback Banners */}
                 {actionSuccess && (
                   <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2.5 animate-fadeIn">
                     <CheckIcon className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -613,6 +726,54 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
                         ))}
                       </ul>
                     )}
+                  </div>
+                )}
+
+                {/* Captain Check-in (US-16) */}
+                {captainRegistrations.length > 0 && tournament.status !== 'COMPLETED' && (
+                  <div className="p-4 rounded-xl bg-[#0B0E14] border border-amber-500/30 space-y-3">
+                    <h3 className="text-xs font-mono uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                      <CheckIcon className="w-4 h-4" />
+                      <span>Check-in вашої команди</span>
+                    </h3>
+                    {captainRegistrations.map((item) => {
+                      const confirmed = item.status === 'CHECKED_IN'
+                      const excluded = item.status === 'EXCLUDED'
+                      return (
+                        <div key={item.registrationId} className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-white truncate">{item.teamName}</div>
+                            <div className="text-[11px] text-slate-400 mt-0.5">
+                              {confirmed
+                                ? 'Участь підтверджено. Команда потрапить у сітку.'
+                                : excluded
+                                  ? 'Команду виключено: Check-in не було підтверджено вчасно.'
+                                  : isCheckInOpen
+                                    ? `Підтвердьте участь до старту: ${formatDateTime(tournament.startTimeAt)}.`
+                                    : tournament.status === 'IN_PROGRESS'
+                                      ? 'Час переклички минув.'
+                                      : `Вікно Check-in відкриється ${formatDateTime(tournament.checkInOpensAt)}.`}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCheckIn(item.teamId)}
+                            disabled={!isCheckInOpen || confirmed || excluded || checkingInTeamId !== null}
+                            className={`px-4 py-2 rounded-xl text-xs font-bold transition shrink-0 cursor-pointer disabled:cursor-not-allowed ${
+                              confirmed
+                                ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/40'
+                                : 'bg-amber-500 hover:bg-amber-400 text-slate-950 disabled:bg-slate-800 disabled:text-slate-500'
+                            }`}
+                          >
+                            {confirmed
+                              ? 'Check-in підтверджено'
+                              : checkingInTeamId === item.teamId
+                                ? 'Підтвердження...'
+                                : 'Check-in'}
+                          </button>
+                        </div>
+                      )
+                    })}
                   </div>
                 )}
 
@@ -710,7 +871,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
                   </div>
                 )}
 
-                {/* Registered Teams List */}
                 <div className="space-y-2.5">
                   <h3 className="text-xs font-mono uppercase tracking-wider text-slate-400">
                     Зареєстровані команди
@@ -748,12 +908,12 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
                               {item.rosterLocked && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-mono">
                                   <LockIcon className="w-3 h-3" />
-                                  <span>Locked</span>
+                                  <span>Склад зафіксовано</span>
                                 </span>
                               )}
                             </div>
                             <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-                              {item.memberCount} гравців | {item.status}
+                              {item.memberCount} гравців · {REGISTRATION_STATUS_LABELS[item.status] ?? item.status}
                             </div>
                           </div>
 
@@ -801,7 +961,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
 
             {activeTab === 'schedule' && (
               <div className="space-y-6">
-                {/* Slots Fill Bar */}
                 <div className="p-4 bg-[#0B0E14] rounded-xl border border-[#1E2536] space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-400 font-medium">
@@ -819,7 +978,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
                   </div>
                 </div>
 
-                {/* Timeline */}
                 <div>
                   <h3 className="text-xs uppercase font-mono tracking-wider text-slate-400 mb-3">
                     Хронологія етапів
@@ -868,7 +1026,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
 
             {activeTab === 'server' && (
               <div className="space-y-6">
-                {/* CS2 Server Connect Section */}
                 {tournament.discipline === 'CS2' && (
                   <div className="p-4 rounded-xl bg-[#0B0E14] border border-[#1E2536] space-y-3">
                     <div className="flex items-center justify-between">
@@ -907,7 +1064,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
                   </div>
                 )}
 
-                {/* Map Pool Section */}
                 <div>
                   <h3 className="text-xs uppercase font-mono tracking-wider text-slate-400 mb-2">
                     Офіційний пул карт змагань
@@ -937,7 +1093,6 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
             )}
           </div>
 
-          {/* Drawer Footer CTA */}
           <div className="p-5 border-t border-[#1E2536] bg-[#0E121A] flex items-center justify-between">
             <span className="text-xs text-slate-400">
               Поділіться турніром або перевірте статус реєстрації

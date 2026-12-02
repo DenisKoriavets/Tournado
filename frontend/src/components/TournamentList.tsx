@@ -79,9 +79,7 @@ export const TournamentList: React.FC<TournamentListProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-[#121620] border border-[#1E2536] p-3 rounded-2xl">
-        {/* Discipline Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
           <button
             type="button"
@@ -123,7 +121,6 @@ export const TournamentList: React.FC<TournamentListProps> = ({
           })}
         </div>
 
-        {/* Search Input */}
         <div className="relative min-w-[240px]">
           <span className="absolute left-3 top-2.5 text-slate-500">
             <SearchIcon className="w-4 h-4" />
@@ -147,7 +144,6 @@ export const TournamentList: React.FC<TournamentListProps> = ({
         </div>
       </div>
 
-      {/* Error state */}
       {error && (
         <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 flex items-center justify-between animate-fadeIn">
           <div className="flex items-center gap-3">
@@ -167,7 +163,6 @@ export const TournamentList: React.FC<TournamentListProps> = ({
         </div>
       )}
 
-      {/* Loading Skeletons */}
       {isLoading && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[1, 2, 3].map((i) => (
@@ -187,7 +182,6 @@ export const TournamentList: React.FC<TournamentListProps> = ({
         </div>
       )}
 
-      {/* Empty State */}
       {!isLoading && filtered.length === 0 && (
         <div className="bg-[#121620] border border-dashed border-[#1E2536] rounded-2xl p-12 text-center space-y-4">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400">
@@ -218,7 +212,6 @@ export const TournamentList: React.FC<TournamentListProps> = ({
         </div>
       )}
 
-      {/* Tournament Cards Grid */}
       {!isLoading && filtered.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filtered.map((tournament, idx) => (
