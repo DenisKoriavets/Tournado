@@ -79,7 +79,8 @@ public class RegistrationService {
         Objects.requireNonNull(teamId, "teamId must not be null");
         Objects.requireNonNull(actorUserId, "actorUserId must not be null");
 
-        TournamentEntity tournament = findTournamentOrThrow(tournamentId);
+        TournamentEntity tournament = tournamentRepository.findByIdForUpdate(tournamentId)
+                .orElseThrow(() -> new TournamentNotFoundException(tournamentId));
         Instant now = Instant.now(clock);
         if (tournament.getStatus() != TournamentStatus.REGISTRATION_OPEN
                 || now.isAfter(tournament.getRegistrationDeadlineAt())) {
@@ -213,6 +214,18 @@ public class RegistrationService {
 
         TournamentEntity tournament = findTournamentOrThrow(tournamentId);
         verifyOrganizer(tournament, actorUserId);
+        return lockRostersInternal(tournament);
+    }
+
+    @Transactional
+    public LockRostersResponse lockRostersForTournament(UUID tournamentId) {
+        Objects.requireNonNull(tournamentId, "tournamentId must not be null");
+        TournamentEntity tournament = findTournamentOrThrow(tournamentId);
+        return lockRostersInternal(tournament);
+    }
+
+    private LockRostersResponse lockRostersInternal(TournamentEntity tournament) {
+        UUID tournamentId = tournament.getId();
 
         List<RegistrationEntity> registrations = registrationRepository.findByTournamentIdAndStatusInOrderByRegisteredAtAsc(
                 tournamentId,

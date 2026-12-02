@@ -21,7 +21,7 @@ public final class DbFixtures {
 
     private final JdbcTemplate jdbc;
 
-    DbFixtures(JdbcTemplate jdbc) {
+    public DbFixtures(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 

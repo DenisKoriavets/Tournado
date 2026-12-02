@@ -2,6 +2,9 @@ package com.tournado.core.matches;
 
 import com.tournado.core.common.domain.Discipline;
 import com.tournado.core.common.security.AuthenticatedUser;
+import com.tournado.core.matches.api.dto.MatchRoomResponse;
+import com.tournado.core.matches.api.dto.MatchTeamStateResponse;
+import com.tournado.core.matches.domain.ChessImportLogEntity;
 import com.tournado.core.matches.domain.MatchBanEntity;
 import com.tournado.core.matches.domain.MatchCredentialsEntity;
 import com.tournado.core.matches.domain.MatchEntity;
@@ -14,6 +17,7 @@ import com.tournado.core.teams.service.TeamView;
 import com.tournado.core.tournaments.api.dto.TournamentResponse;
 import com.tournado.core.tournaments.domain.TournamentFormat;
 import com.tournado.core.tournaments.domain.TournamentStatus;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -343,5 +347,79 @@ public final class MatchTestResources {
         problem.setInstance(URI.create(instance));
         problem.setProperty("code", code);
         return problem;
+    }
+
+    public static MatchEntity buildInProgressChessMatchEntity() {
+        MatchEntity match = buildPendingMatchEntity();
+        match.setTournamentId(CHESS_TOURNAMENT_ID);
+        match.setStatus(MatchStatus.IN_PROGRESS);
+        match.setTeam1Ready(true);
+        match.setTeam2Ready(true);
+        return match;
+    }
+
+    public static Map<UUID, TeamView> buildChessTeamsById() {
+        return Map.of(
+                TEAM1_ID,
+                new TeamView(
+                        TEAM1_ID,
+                        TEAM1_NAME,
+                        Discipline.CHESS,
+                        CAPTAIN1_ID,
+                        1,
+                        1,
+                        true,
+                        List.of(new TeamMemberView(CAPTAIN1_ID, "Alice", true, null, null, "alice_chess"))
+                ),
+                TEAM2_ID,
+                new TeamView(
+                        TEAM2_ID,
+                        TEAM2_NAME,
+                        Discipline.CHESS,
+                        CAPTAIN2_ID,
+                        1,
+                        1,
+                        true,
+                        List.of(new TeamMemberView(CAPTAIN2_ID, "Bob", true, null, null, "bob_chess"))
+                )
+        );
+    }
+
+    public static ChessImportLogEntity buildExpectedChessImportLog(String externalGameUrl) {
+        ChessImportLogEntity log = new ChessImportLogEntity();
+        log.setMatchId(MATCH_ID);
+        log.setExternalGameUrl(externalGameUrl);
+        log.setWhiteUsername("alice_chess");
+        log.setBlackUsername("bob_chess");
+        log.setWhiteScore(new BigDecimal("1.0"));
+        log.setBlackScore(new BigDecimal("0.0"));
+        log.setImportedAt(NOW);
+        return log;
+    }
+
+    public static MatchRoomResponse buildExpectedPendingNullOpponentRoomResponse() {
+        return new MatchRoomResponse(
+                NEXT_MATCH_ID,
+                MatchStatus.PENDING,
+                Discipline.CS2,
+                null,
+                null,
+                new MatchTeamStateResponse(TEAM1_ID, TEAM1_NAME, false),
+                new MatchTeamStateResponse(null, null, false),
+                null,
+                List.of(),
+                CS2_MAP_POOL,
+                null,
+                null,
+                false
+        );
+    }
+
+    public static MatchEntity buildExpectedForfeitMatchWithoutWinner() {
+        MatchEntity expected = buildPendingMatchEntity();
+        expected.setStatus(MatchStatus.FORFEIT);
+        expected.setReadyDeadlineAt(NOW.minusSeconds(1L));
+        expected.setWinnerTeamId(null);
+        return expected;
     }
 }

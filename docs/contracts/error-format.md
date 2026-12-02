@@ -106,6 +106,7 @@ All client-facing REST endpoints in Tournado return errors using a single, stric
 | `CHECKIN_EXPIRED` | `409` | Check-in window has closed. |
 | `CHECKIN_ALREADY_CONFIRMED` | `409` | Captain has already confirmed check-in for this team. |
 | `ROSTER_LOCKED` | `409` | Roster is locked; players cannot be added or removed. |
+| `TOURNAMENT_NOT_COMPLETED` | `409` | Standings export is only available once the tournament has status `COMPLETED` (US-36). |
 
 ### 3.4 Match Room & Brackets (`MATCH_*`, `VETO_*`)
 
@@ -116,11 +117,13 @@ All client-facing REST endpoints in Tournado return errors using a single, stric
 | `READY_CHECK_CLOSED` | `409` | Ready check deadline (10 minutes) has already expired. |
 | `NOT_YOUR_BAN_TURN` | `403` | Captain attempted to ban a map when it is the opposing team's turn. |
 | `MAP_ALREADY_BANNED` | `409` | Map has already been banned or is not in the tournament map pool. |
+| `BAN_TURN_EXPIRED` | `409` | The 30-second turn deadline for this map ban has already expired (US-25). |
 | `BAN_PHASE_COMPLETED` | `409` | All veto steps completed; decider map has already been determined. |
 | `SCORE_ALREADY_SUBMITTED` | `409` | Captain has already submitted a score for this match. |
 | `SCORE_TIE_NOT_ALLOWED` | `422` | A tied score was entered (captain score entry or organizer manual ruling); Single Elimination requires a winner (US-27 Sc.3, US-34 Sc.4). |
 | `SCORE_ENTRY_NOT_AVAILABLE` | `422` | Manual score entry is not available for Chess.com matches; the result is imported automatically (US-27 Sc.4). |
-| `MATCH_ACCESS_DENIED` | `403` | Caller is not a roster member of either team in this match (US-26: game credentials are restricted to match participants). |
+| `MATCH_ACCESS_DENIED` | `403` | Caller is not a roster member of either team in this match or the tournament organizer (US-22, US-26). |
+| `CHESS_API_UNAVAILABLE` | `502` | Chess.com archive API is unreachable or returned a 5xx response (US-29). |
 
 ### 3.5 Disputes & AI Verification (`DISPUTE_*`, `AI_*`)
 

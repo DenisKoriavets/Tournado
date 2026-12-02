@@ -49,3 +49,13 @@ tournado:
     email-magic-link-ttl-minutes: 15
     public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:3000}
     steam-openid-endpoint: https://steamcommunity.com/openid/login
+  websocket:
+    allowed-origin-patterns: ${WS_ALLOWED_ORIGIN_PATTERNS:${APP_PUBLIC_BASE_URL:http://localhost:3000}}
+  scheduler:
+    enabled: ${SCHEDULER_ENABLED:true}
+    poll-interval-ms: ${SCHEDULER_POLL_INTERVAL_MS:5000}
+  integrations:
+    chess-com:
+      base-url: ${CHESS_COM_BASE_URL:https://api.chess.com}
+      user-agent: Tournado/1.0
+      timeout-seconds: 5

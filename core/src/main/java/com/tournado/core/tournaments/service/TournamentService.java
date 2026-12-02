@@ -107,12 +107,21 @@ public class TournamentService implements TournamentQueryService {
 
     @Transactional(readOnly = true)
     public TournamentResponse getTournamentById(UUID id) {
+        return getTournamentById(id, null);
+    }
+
+    @Transactional(readOnly = true)
+    public TournamentResponse getTournamentById(UUID id, UUID viewerUserId) {
         TournamentEntity entity = tournamentRepository.findById(id)
                 .orElseThrow(() -> new TournamentNotFoundException(id));
         int registeredCount = Math.toIntExact(
                 registrationRepository.countByTournamentIdAndStatusIn(entity.getId(), ACTIVE_REGISTRATION_STATUSES)
         );
-        return TournamentResponse.fromEntity(entity, registeredCount);
+        TournamentResponse full = TournamentResponse.fromEntity(entity, registeredCount);
+        if (viewerUserId != null && viewerUserId.equals(entity.getCreatedByUserId())) {
+            return full;
+        }
+        return full.withoutServerConnect();
     }
 
     @Override

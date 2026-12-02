@@ -40,6 +40,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,6 +56,7 @@ public class BracketService {
     private final TournamentQueryService tournamentQueryService;
     private final MatchBracketService matchBracketService;
     private final TeamQueryService teamQueryService;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final Random random;
 
@@ -66,6 +68,7 @@ public class BracketService {
             TournamentQueryService tournamentQueryService,
             MatchBracketService matchBracketService,
             TeamQueryService teamQueryService,
+            ApplicationEventPublisher eventPublisher,
             Clock clock) {
         this(
                 bracketRepository,
@@ -74,6 +77,7 @@ public class BracketService {
                 tournamentQueryService,
                 matchBracketService,
                 teamQueryService,
+                eventPublisher,
                 clock,
                 new Random()
         );
@@ -86,6 +90,7 @@ public class BracketService {
             TournamentQueryService tournamentQueryService,
             MatchBracketService matchBracketService,
             TeamQueryService teamQueryService,
+            ApplicationEventPublisher eventPublisher,
             Clock clock,
             Random random) {
         this.bracketRepository = bracketRepository;
@@ -94,6 +99,7 @@ public class BracketService {
         this.tournamentQueryService = tournamentQueryService;
         this.matchBracketService = matchBracketService;
         this.teamQueryService = teamQueryService;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.random = random;
     }
@@ -112,6 +118,22 @@ public class BracketService {
         if (activeTeamsCount < MIN_TEAMS_FOR_BRACKET) {
             throw new InsufficientTeamsForBracketException(activeTeamsCount);
         }
+
+        return createAndSaveBracket(tournamentId, checkedInTeamIds);
+    }
+
+    @Transactional
+    public void generateBracketAutomatically(UUID tournamentId) {
+        Objects.requireNonNull(tournamentId, "tournamentId must not be null");
+        if (bracketRepository.existsByTournamentId(tournamentId)) {
+            return;
+        }
+        tournamentBracketService.prepareAndStartTournamentIfReady(tournamentId, MIN_TEAMS_FOR_BRACKET)
+                .ifPresent(checkedInTeamIds -> createAndSaveBracket(tournamentId, checkedInTeamIds));
+    }
+
+    private GenerateBracketResponse createAndSaveBracket(UUID tournamentId, List<UUID> checkedInTeamIds) {
+        int activeTeamsCount = checkedInTeamIds.size();
 
         List<UUID> shuffledTeams = new ArrayList<>(checkedInTeamIds);
         Collections.shuffle(shuffledTeams, random);
@@ -198,6 +220,7 @@ public class BracketService {
         }
 
         matchBracketService.createBracketMatches(allMatches);
+        eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
 
         return new GenerateBracketResponse(
                 savedBracket.getId(),
@@ -247,12 +270,51 @@ public class BracketService {
                     winnerTeamId,
                     readyDeadline
             );
+            eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
             return;
         }
 
-        // Final match completed -> compute 1st, 2nd, and 3rd places and complete tournament
+        // Final match completed -> compute standings and complete tournament only when no other disputed/open matches remain
+        List<BracketMatchView> allMatches = matchBracketService.findMatchesByTournamentId(tournamentId);
+        boolean hasUnresolvedOtherMatches = allMatches.stream()
+                .filter(m -> !(m.roundNumber() == roundNumber && m.matchOrder() == matchOrder))
+                .anyMatch(m -> m.status() == MatchStatus.DISPUTED
+                        || (m.status() != MatchStatus.COMPLETED && m.status() != MatchStatus.FORFEIT));
+        if (hasUnresolvedOtherMatches) {
+            eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
+            return;
+        }
         finalizeTournamentStandings(tournamentId, bracket.getTotalRounds(), winnerTeamId);
         tournamentBracketService.completeTournament(tournamentId);
+        eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
+    }
+
+    @Transactional
+    public void handleDoubleForfeit(UUID tournamentId) {
+        Objects.requireNonNull(tournamentId, "tournamentId must not be null");
+        BracketEntity bracket = bracketRepository.findByTournamentId(tournamentId).orElse(null);
+        if (bracket == null) {
+            eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
+            return;
+        }
+        List<BracketMatchView> allMatches = matchBracketService.findMatchesByTournamentId(tournamentId);
+        BracketMatchView finalMatch = allMatches.stream()
+                .filter(m -> m.roundNumber() == bracket.getTotalRounds() && m.matchOrder() == 1)
+                .findFirst()
+                .orElse(null);
+        boolean allFinished = !allMatches.isEmpty() && allMatches.stream()
+                .allMatch(m -> m.status() == MatchStatus.COMPLETED || m.status() == MatchStatus.FORFEIT);
+        boolean finalDoubleForfeit = finalMatch != null
+                && finalMatch.status() == MatchStatus.FORFEIT
+                && finalMatch.winnerTeamId() == null;
+
+        if (allFinished && (finalDoubleForfeit || (finalMatch != null && finalMatch.winnerTeamId() != null))) {
+            if (finalMatch.winnerTeamId() != null) {
+                finalizeTournamentStandings(tournamentId, bracket.getTotalRounds(), finalMatch.winnerTeamId());
+            }
+            tournamentBracketService.completeTournament(tournamentId);
+        }
+        eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
     }
 
     @Transactional(readOnly = true)

@@ -155,6 +155,7 @@ CREATE TABLE tournaments (
     registration_deadline_at TIMESTAMPTZ NOT NULL,
     check_in_opens_at TIMESTAMPTZ NOT NULL,
     start_time_at TIMESTAMPTZ NOT NULL,
+    auto_start_attempted_at TIMESTAMPTZ NULL,
     
     cs2_server_connect TEXT NULL,
     created_by_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
@@ -261,7 +262,7 @@ CREATE TABLE matches (
     version BIGINT NOT NULL DEFAULT 0,
     
     CONSTRAINT chk_matches_status CHECK (
-        status IN ('PENDING', 'READY_CHECK', 'PICK_BAN', 'IN_PROGRESS', 'COMPLETED', 'DISPUTED')
+        status IN ('PENDING', 'READY_CHECK', 'PICK_BAN', 'IN_PROGRESS', 'COMPLETED', 'FORFEIT', 'DISPUTED')
     ),
     CONSTRAINT uq_matches_round_order UNIQUE (tournament_id, round_number, match_order)
 );

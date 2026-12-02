@@ -26,7 +26,7 @@ import java.util.UUID;
  * truncated before each test, so tests never depend on each other or on the seed migrations (V2..V6).
  */
 @Tag("integration")
-@SpringBootTest
+@SpringBootTest(properties = "tournado.scheduler.enabled=false")
 @AutoConfigureMockMvc
 public abstract class IntegrationTestBase {
 
@@ -36,7 +36,7 @@ public abstract class IntegrationTestBase {
      * {@code @ServiceConnection} points spring.datasource.* at the container.
      */
     @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    public static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
     static {
         POSTGRES.start();

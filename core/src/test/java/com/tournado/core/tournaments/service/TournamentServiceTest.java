@@ -127,9 +127,41 @@ class TournamentServiceTest {
                 List.of(RegistrationStatus.REGISTERED, RegistrationStatus.CHECKED_IN)))
                 .thenReturn(3L);
 
-        TournamentResponse response = tournamentService.getTournamentById(TOURNAMENT_ID);
+        TournamentResponse response = tournamentService.getTournamentById(TOURNAMENT_ID, ORGANIZER_USER_ID);
 
         assertThat(response).usingRecursiveComparison().isEqualTo(expected);
+    }
+
+    @Test
+    void givenNonOrganizerOrAnonymousViewer_getTournamentById_shouldMaskCs2ServerConnect() {
+        TournamentEntity entity = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
+        TournamentResponse expected = buildExpectedTournamentResponseWithCount(1).withoutServerConnect();
+        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(entity));
+        when(registrationRepository.countByTournamentIdAndStatusIn(
+                TOURNAMENT_ID,
+                List.of(RegistrationStatus.REGISTERED, RegistrationStatus.CHECKED_IN)))
+                .thenReturn(1L);
+
+        TournamentResponse anonymousView = tournamentService.getTournamentById(TOURNAMENT_ID, null);
+        TournamentResponse outsiderView = tournamentService.getTournamentById(TOURNAMENT_ID, UUID.randomUUID());
+
+        assertThat(anonymousView).usingRecursiveComparison().isEqualTo(expected);
+        assertThat(outsiderView).usingRecursiveComparison().isEqualTo(expected);
+    }
+
+    @Test
+    void givenOrganizerViewer_getTournamentById_shouldIncludeCs2ServerConnect() {
+        TournamentEntity entity = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
+        TournamentResponse expected = buildExpectedTournamentResponseWithCount(1);
+        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(entity));
+        when(registrationRepository.countByTournamentIdAndStatusIn(
+                TOURNAMENT_ID,
+                List.of(RegistrationStatus.REGISTERED, RegistrationStatus.CHECKED_IN)))
+                .thenReturn(1L);
+
+        TournamentResponse organizerView = tournamentService.getTournamentById(TOURNAMENT_ID, ORGANIZER_USER_ID);
+
+        assertThat(organizerView).usingRecursiveComparison().isEqualTo(expected);
     }
 
     @Test

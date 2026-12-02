@@ -11,4 +11,6 @@ public interface ScoreSubmissionRepository extends JpaRepository<ScoreSubmission
     List<ScoreSubmissionEntity> findByMatchIdOrderBySubmittedAtAsc(UUID matchId);
 
     List<ScoreSubmissionEntity> findByMatchIdIn(Collection<UUID> matchIds);
+
+    boolean existsByMatchIdAndTeamId(UUID matchId, UUID teamId);
 }

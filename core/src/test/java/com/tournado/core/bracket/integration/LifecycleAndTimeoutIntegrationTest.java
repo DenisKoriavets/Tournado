@@ -1,0 +1,180 @@
+package com.tournado.core.bracket.integration;
+
+import com.tournado.core.bracket.service.BracketLifecycleScheduler;
+import com.tournado.core.common.domain.Discipline;
+import com.tournado.core.matches.service.MatchTimeoutService;
+import com.tournado.core.support.IntegrationTestBase;
+import com.tournado.core.tournaments.service.TournamentBracketService;
+import com.tournado.core.tournaments.service.TournamentCheckInLifecycleService;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import static org.assertj.core.api.Assertions.*;
+
+@DisplayName("US-15, US-17, US-18, US-24, US-25: lifecycle and match timeout integration")
+class LifecycleAndTimeoutIntegrationTest extends IntegrationTestBase {
+
+    @Autowired
+    private TournamentCheckInLifecycleService checkInLifecycleService;
+
+    @Autowired
+    private BracketLifecycleScheduler bracketLifecycleScheduler;
+
+    @Autowired
+    private MatchTimeoutService matchTimeoutService;
+
+    @Autowired
+    private TournamentBracketService tournamentBracketService;
+
+    @Test
+    @DisplayName("US-15: openDueCheckIns activates check-in when check_in_opens_at has passed")
+    void givenTournamentPastCheckInOpensAt_openDueCheckIns_shouldActivateCheckIn() {
+        UUID organizer = db.player("Organizer");
+        Instant pastCheckIn = Instant.now().minus(10, ChronoUnit.MINUTES);
+        UUID tournamentId = db.tournament(organizer, Discipline.CS2, 8, "REGISTRATION_OPEN",
+                pastCheckIn.minus(1, ChronoUnit.HOURS));
+        jdbcTemplate.update("UPDATE tournaments SET check_in_opens_at = ?, start_time_at = ? WHERE id = ?",
+                Timestamp.from(pastCheckIn),
+                Timestamp.from(Instant.now().plus(20, ChronoUnit.MINUTES)),
+                tournamentId);
+
+        checkInLifecycleService.openDueCheckIns();
+
+        String status = jdbcTemplate.queryForObject(
+                "SELECT status FROM tournaments WHERE id = ?", String.class, tournamentId);
+        assertThat(status).isEqualTo("CHECK_IN_ACTIVE");
+    }
+
+    @Test
+    @DisplayName("US-17 / US-18: startDueTournaments excludes no-shows, locks rosters and builds bracket")
+    void givenCheckedInAndNoShowTeamsAtStartTime_startDueTournaments_shouldExcludeNoShowsAndBuildBracket() {
+        UUID organizer = db.player("Organizer");
+        UUID tournamentId = db.tournament(organizer, Discipline.CS2, 8, "CHECK_IN_ACTIVE",
+                Instant.now().minus(3, ChronoUnit.HOURS));
+        List<UUID> checkedInTeams = List.of(
+                db.fullTeam("Team A", Discipline.CS2, db.player("Cap A")),
+                db.fullTeam("Team B", Discipline.CS2, db.player("Cap B")),
+                db.fullTeam("Team C", Discipline.CS2, db.player("Cap C")),
+                db.fullTeam("Team D", Discipline.CS2, db.player("Cap D"))
+        );
+        checkedInTeams.forEach(teamId -> db.registration(tournamentId, teamId, "CHECKED_IN"));
+        UUID noShowTeam = db.fullTeam("NoShow", Discipline.CS2, db.player("NoShow Cap"));
+        db.registration(tournamentId, noShowTeam, "REGISTERED");
+
+        bracketLifecycleScheduler.startDueTournaments();
+
+        String tournamentStatus = jdbcTemplate.queryForObject(
+                "SELECT status FROM tournaments WHERE id = ?", String.class, tournamentId);
+        String noShowStatus = jdbcTemplate.queryForObject(
+                "SELECT status FROM registrations WHERE tournament_id = ? AND team_id = ?",
+                String.class, tournamentId, noShowTeam);
+        Integer matchesCreated = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM matches WHERE tournament_id = ?", Integer.class, tournamentId);
+        assertThat(tournamentStatus).isEqualTo("IN_PROGRESS");
+        assertThat(noShowStatus).isEqualTo("EXCLUDED");
+        assertThat(matchesCreated).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("US-24: expired ready check awards FORFEIT victory to ready team and advances to next round")
+    void givenExpiredReadyCheckWithOneReadyTeam_processExpiredReadyChecks_shouldSetForfeitAndAdvance() {
+        UUID organizer = db.player("Organizer");
+        UUID team1 = db.fullTeam("Ready Squad", Discipline.CS2, db.player("Cap 1"));
+        UUID team2 = db.fullTeam("Absent Squad", Discipline.CS2, db.player("Cap 2"));
+        UUID tournamentId = db.tournament(organizer, Discipline.CS2, 8, "IN_PROGRESS",
+                Instant.now().minus(3, ChronoUnit.HOURS));
+        UUID bracketId = db.bracket(tournamentId, 2);
+        UUID semifinalId = db.match(tournamentId, bracketId, 1, 1, team1, team2, "READY_CHECK");
+        UUID finalId = db.match(tournamentId, bracketId, 2, 1, null, null, "PENDING");
+        jdbcTemplate.update(
+                "UPDATE matches SET team1_ready = TRUE, team2_ready = FALSE, ready_deadline_at = ? WHERE id = ?",
+                Timestamp.from(Instant.now().minus(1, ChronoUnit.MINUTES)), semifinalId);
+
+        matchTimeoutService.processExpiredReadyChecks();
+
+        Map<String, Object> semifinal = jdbcTemplate.queryForMap(
+                "SELECT status, winner_team_id FROM matches WHERE id = ?", semifinalId);
+        UUID finalTeam1 = jdbcTemplate.queryForObject(
+                "SELECT team1_id FROM matches WHERE id = ?", UUID.class, finalId);
+        assertThat(semifinal).containsEntry("status", "FORFEIT").containsEntry("winner_team_id", team1);
+        assertThat(finalTeam1).isEqualTo(team1);
+    }
+
+    @Test
+    @DisplayName("US-25: expired pick/ban turn automatically bans one remaining map and flips turn")
+    void givenExpiredBanTurn_processExpiredBanTurns_shouldInsertBanAndAdvanceTurn() {
+        UUID organizer = db.player("Organizer");
+        UUID team1 = db.fullTeam("Team 1", Discipline.CS2, db.player("Cap 1"));
+        UUID team2 = db.fullTeam("Team 2", Discipline.CS2, db.player("Cap 2"));
+        UUID tournamentId = db.tournament(organizer, Discipline.CS2, 8, "IN_PROGRESS",
+                Instant.now().minus(3, ChronoUnit.HOURS));
+        jdbcTemplate.update(
+                "INSERT INTO tournament_map_pool (id, tournament_id, map_name, sort_order) VALUES "
+                        + "(uuid_generate_v4(), ?, 'de_mirage', 0), "
+                        + "(uuid_generate_v4(), ?, 'de_inferno', 1), "
+                        + "(uuid_generate_v4(), ?, 'de_nuke', 2)",
+                tournamentId, tournamentId, tournamentId);
+        UUID bracketId = db.bracket(tournamentId, 1);
+        UUID matchId = db.match(tournamentId, bracketId, 1, 1, team1, team2, "PICK_BAN");
+        jdbcTemplate.update(
+                "UPDATE matches SET current_ban_turn_team_id = ?, ban_deadline_at = ? WHERE id = ?",
+                team1, Timestamp.from(Instant.now().minus(10, ChronoUnit.SECONDS)), matchId);
+
+        matchTimeoutService.processExpiredBanTurns();
+
+        Integer banCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM match_bans WHERE match_id = ?", Integer.class, matchId);
+        UUID nextTurnTeam = jdbcTemplate.queryForObject(
+                "SELECT current_ban_turn_team_id FROM matches WHERE id = ?", UUID.class, matchId);
+        assertThat(banCount).isEqualTo(1);
+        assertThat(nextTurnTeam).isEqualTo(team2);
+    }
+
+    @Test
+    @DisplayName("US-17: under-populated tournament marks auto_start_attempted_at once and is not re-polled")
+    void givenInsufficientCheckedInTeamsAtStartTime_startDueTournaments_shouldNotRePollEveryTick() {
+        UUID organizer = db.player("Organizer");
+        UUID team1 = db.fullTeam("Solo Team", Discipline.CS2, db.player("Cap 1"));
+        UUID tournamentId = db.tournament(organizer, Discipline.CS2, 8, "CHECK_IN_ACTIVE",
+                Instant.now().minus(3, ChronoUnit.HOURS));
+        db.registration(tournamentId, team1, "CHECKED_IN");
+
+        bracketLifecycleScheduler.startDueTournaments();
+
+        Timestamp attemptedAt = jdbcTemplate.queryForObject(
+                "SELECT auto_start_attempted_at FROM tournaments WHERE id = ?", Timestamp.class, tournamentId);
+        List<UUID> dueAgain = tournamentBracketService.findTournamentIdsDueForStart(Instant.now().plusSeconds(60));
+        assertThat(attemptedAt).isNotNull();
+        assertThat(dueAgain).doesNotContain(tournamentId);
+    }
+
+    @Test
+    @DisplayName("US-24 / US-35: double forfeit in Final completes the tournament without leaving IN_PROGRESS deadlock")
+    void givenExpiredReadyCheckInFinalWithNoReadyTeams_processExpiredReadyChecks_shouldCompleteTournament() {
+        UUID organizer = db.player("Organizer");
+        UUID team1 = db.fullTeam("Alpha", Discipline.CS2, db.player("Cap 1"));
+        UUID team2 = db.fullTeam("Beta", Discipline.CS2, db.player("Cap 2"));
+        UUID tournamentId = db.tournament(organizer, Discipline.CS2, 8, "IN_PROGRESS",
+                Instant.now().minus(3, ChronoUnit.HOURS));
+        UUID bracketId = db.bracket(tournamentId, 1);
+        UUID finalId = db.match(tournamentId, bracketId, 1, 1, team1, team2, "READY_CHECK");
+        jdbcTemplate.update(
+                "UPDATE matches SET team1_ready = FALSE, team2_ready = FALSE, ready_deadline_at = ? WHERE id = ?",
+                Timestamp.from(Instant.now().minus(1, ChronoUnit.MINUTES)), finalId);
+
+        matchTimeoutService.processExpiredReadyChecks();
+
+        String matchStatus = jdbcTemplate.queryForObject("SELECT status FROM matches WHERE id = ?", String.class, finalId);
+        String tournamentStatus = jdbcTemplate.queryForObject(
+                "SELECT status FROM tournaments WHERE id = ?", String.class, tournamentId);
+        assertThat(matchStatus).isEqualTo("FORFEIT");
+        assertThat(tournamentStatus).isEqualTo("COMPLETED");
+    }
+}

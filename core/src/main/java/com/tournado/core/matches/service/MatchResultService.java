@@ -22,10 +22,12 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -118,6 +120,7 @@ public class MatchResultService implements MatchQueryService, MatchOutcomeServic
         }
         match.setStatus(MatchStatus.DISPUTED);
         matchRepository.save(match);
+        eventPublisher.publishEvent(new MatchRoomUpdatedEvent(matchId));
     }
 
     @Override
@@ -133,6 +136,15 @@ public class MatchResultService implements MatchQueryService, MatchOutcomeServic
         }
         closeAndAdvance(match, winnerTeamId);
         return toView(match, scoreSubmissionRepository.findByMatchIdOrderBySubmittedAtAsc(matchId));
+    }
+
+    @Transactional
+    public void forfeitMatch(UUID matchId, UUID winnerTeamId) {
+        MatchEntity match = matchRepository.findByIdForUpdate(matchId).orElseThrow(() -> new MatchNotFoundException(matchId));
+        if (match.getStatus() != MatchStatus.READY_CHECK) {
+            return;
+        }
+        closeAndAdvance(match, winnerTeamId, MatchStatus.FORFEIT);
     }
 
     @Override
@@ -163,7 +175,11 @@ public class MatchResultService implements MatchQueryService, MatchOutcomeServic
      * of match (round r + 1, order ceil(k / 2)). No next match means this was the final.
      */
     private void closeAndAdvance(MatchEntity match, UUID winnerTeamId) {
-        match.setStatus(MatchStatus.COMPLETED);
+        closeAndAdvance(match, winnerTeamId, MatchStatus.COMPLETED);
+    }
+
+    private void closeAndAdvance(MatchEntity match, UUID winnerTeamId, MatchStatus terminalStatus) {
+        match.setStatus(terminalStatus);
         match.setWinnerTeamId(winnerTeamId);
         matchRepository.save(match);
 
@@ -176,16 +192,21 @@ public class MatchResultService implements MatchQueryService, MatchOutcomeServic
                 next.setTeam2Id(winnerTeamId);
             }
             matchRepository.save(next);
+            eventPublisher.publishEvent(new MatchRoomUpdatedEvent(next.getId()));
         });
 
+        eventPublisher.publishEvent(new MatchRoomUpdatedEvent(match.getId()));
         eventPublisher.publishEvent(new MatchCompletedEvent(
                 match.getId(), match.getTournamentId(), winnerTeamId, nextMatch.isEmpty()));
     }
 
     private UUID resolveCaptainTeamId(MatchEntity match, UUID userId) {
-        Map<UUID, TeamView> teamsById = teamQueryService.findTeamsByIds(Set.of(match.getTeam1Id(), match.getTeam2Id()));
-        TeamView team1 = teamsById.get(match.getTeam1Id());
-        TeamView team2 = teamsById.get(match.getTeam2Id());
+        Set<UUID> teamIds = Stream.of(match.getTeam1Id(), match.getTeam2Id())
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, TeamView> teamsById = teamIds.isEmpty() ? Map.of() : teamQueryService.findTeamsByIds(teamIds);
+        TeamView team1 = match.getTeam1Id() == null ? null : teamsById.get(match.getTeam1Id());
+        TeamView team2 = match.getTeam2Id() == null ? null : teamsById.get(match.getTeam2Id());
         if (team1 != null && userId.equals(team1.captainId())) {
             return match.getTeam1Id();
         }

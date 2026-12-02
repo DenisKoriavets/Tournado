@@ -46,4 +46,25 @@ public record TournamentResponse(
                 entity.getCreatedAt()
         );
     }
+
+    public TournamentResponse withoutServerConnect() {
+        return new TournamentResponse(
+                id,
+                publicSlug,
+                name,
+                description,
+                discipline,
+                teamSize,
+                format,
+                slotLimit,
+                status,
+                registrationDeadlineAt,
+                checkInOpensAt,
+                startTimeAt,
+                null,
+                mapPool,
+                registeredTeamsCount,
+                createdAt
+        );
+    }
 }

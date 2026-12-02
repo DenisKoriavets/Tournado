@@ -271,4 +271,38 @@ public final class BracketTestResources {
         problem.setProperty("code", "BRACKET_ALREADY_GENERATED");
         return problem;
     }
+
+    public static ProblemDetail buildTournamentNotCompletedProblemDetail() {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                "Tournament '" + TOURNAMENT_ID + "' must be completed before exporting standings."
+        );
+        problem.setType(URI.create("https://tournado.ua/errors/TOURNAMENT_NOT_COMPLETED"));
+        problem.setTitle("Conflict");
+        problem.setInstance(URI.create("/api/v1/tournaments/" + TOURNAMENT_ID + "/standings/export"));
+        problem.setProperty("code", "TOURNAMENT_NOT_COMPLETED");
+        return problem;
+    }
+
+    public static TournamentResponse buildCompletedTournamentResponse() {
+        TournamentResponse base = buildInProgressTournamentResponse();
+        return new TournamentResponse(
+                base.id(),
+                base.publicSlug(),
+                base.name(),
+                base.description(),
+                base.discipline(),
+                base.teamSize(),
+                TournamentFormat.SINGLE_ELIMINATION,
+                base.slotLimit(),
+                TournamentStatus.COMPLETED,
+                base.registrationDeadlineAt(),
+                base.checkInOpensAt(),
+                base.startTimeAt(),
+                base.cs2ServerConnect(),
+                base.mapPool(),
+                base.registeredTeamsCount(),
+                base.createdAt()
+        );
+    }
 }

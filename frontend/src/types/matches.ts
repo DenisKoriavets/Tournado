@@ -1,6 +1,13 @@
 import type { Discipline } from './tournament'
 
-export type MatchStatus = 'PENDING' | 'READY_CHECK' | 'PICK_BAN' | 'IN_PROGRESS' | 'COMPLETED' | 'DISPUTED'
+export type MatchStatus =
+  | 'PENDING'
+  | 'READY_CHECK'
+  | 'PICK_BAN'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'FORFEIT'
+  | 'DISPUTED'
 
 export interface MatchTeamState {
   id: string
@@ -35,6 +42,7 @@ export interface MatchRoom {
   remainingMaps: string[]
   decidedMap: string | null
   credentials: MatchCredentials | null
+  ownResultReported?: boolean
 }
 
 export interface ReadyState {

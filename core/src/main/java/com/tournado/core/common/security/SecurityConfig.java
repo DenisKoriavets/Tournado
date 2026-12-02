@@ -39,6 +39,7 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/email/verify").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/tournaments/*/disputes").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/tournaments/*/standings/export").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/tournaments/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/teams/my").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/teams/*", "/api/v1/teams/invites/*").permitAll()

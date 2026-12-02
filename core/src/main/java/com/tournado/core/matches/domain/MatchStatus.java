@@ -6,5 +6,6 @@ public enum MatchStatus {
     PICK_BAN,
     IN_PROGRESS,
     COMPLETED,
+    FORFEIT,
     DISPUTED
 }

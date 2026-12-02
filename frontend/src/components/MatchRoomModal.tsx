@@ -33,6 +33,7 @@ const STATUS_LABELS: Record<MatchRoom['status'], string> = {
   PICK_BAN: 'Вибір/бан карт',
   IN_PROGRESS: 'Матч триває',
   COMPLETED: 'Завершено',
+  FORFEIT: 'Технічна поразка',
   DISPUTED: 'Спір'
 }
 
