@@ -8,6 +8,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,10 +18,21 @@ public class MatchBracketServiceImpl implements MatchBracketService {
 
     private final MatchRepository matchRepository;
     private final Clock clock;
+    private final ApplicationEventPublisher eventPublisher;
 
     public MatchBracketServiceImpl(MatchRepository matchRepository, Clock clock) {
+        this(matchRepository, clock, event -> {
+        });
+    }
+
+    @Autowired
+    public MatchBracketServiceImpl(
+            MatchRepository matchRepository,
+            Clock clock,
+            ApplicationEventPublisher eventPublisher) {
         this.matchRepository = matchRepository;
         this.clock = clock;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -77,6 +90,56 @@ public class MatchBracketServiceImpl implements MatchBracketService {
         }
 
         matchRepository.save(targetMatch);
+    }
+
+    @Override
+    @Transactional
+    public void completeMatchAsBye(
+            UUID tournamentId,
+            int targetRoundNumber,
+            int targetMatchOrder,
+            UUID winnerTeamId) {
+        MatchEntity targetMatch = findRequiredBracketMatch(tournamentId, targetRoundNumber, targetMatchOrder);
+        if (targetMatch.getStatus() == MatchStatus.COMPLETED || targetMatch.getStatus() == MatchStatus.FORFEIT) {
+            return;
+        }
+        Instant now = Instant.now(clock);
+        targetMatch.setWinnerTeamId(winnerTeamId);
+        targetMatch.setStatus(MatchStatus.COMPLETED);
+        targetMatch.setBye(true);
+        targetMatch.setReadyDeadlineAt(null);
+        targetMatch.setUpdatedAt(now);
+        matchRepository.save(targetMatch);
+        eventPublisher.publishEvent(new MatchRoomUpdatedEvent(targetMatch.getId()));
+    }
+
+    @Override
+    @Transactional
+    public void closeMatchAsDoubleForfeit(
+            UUID tournamentId,
+            int targetRoundNumber,
+            int targetMatchOrder) {
+        MatchEntity targetMatch = findRequiredBracketMatch(tournamentId, targetRoundNumber, targetMatchOrder);
+        if (targetMatch.getStatus() == MatchStatus.COMPLETED || targetMatch.getStatus() == MatchStatus.FORFEIT) {
+            return;
+        }
+        Instant now = Instant.now(clock);
+        targetMatch.setWinnerTeamId(null);
+        targetMatch.setStatus(MatchStatus.FORFEIT);
+        targetMatch.setBye(false);
+        targetMatch.setReadyDeadlineAt(null);
+        targetMatch.setUpdatedAt(now);
+        matchRepository.save(targetMatch);
+        eventPublisher.publishEvent(new MatchRoomUpdatedEvent(targetMatch.getId()));
+    }
+
+    private MatchEntity findRequiredBracketMatch(UUID tournamentId, int roundNumber, int matchOrder) {
+        return matchRepository
+                .findByTournamentIdAndRoundNumberAndMatchOrder(tournamentId, roundNumber, matchOrder)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Target bracket match not found: tournament=" + tournamentId
+                                + ", round=" + roundNumber + ", order=" + matchOrder
+                ));
     }
 
     private BracketMatchView toBracketMatchView(MatchEntity entity) {

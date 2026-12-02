@@ -251,7 +251,7 @@ public final class BracketTestResources {
     public static ProblemDetail buildInsufficientTeamsProblemDetail() {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.UNPROCESSABLE_ENTITY,
-                "At least 4 checked-in teams are required to generate a bracket, but only 3 checked in."
+                "At least 2 checked-in teams are required to generate a bracket, but only 1 checked in."
         );
         problem.setType(URI.create("https://tournado.ua/errors/INSUFFICIENT_CHECKED_IN_TEAMS"));
         problem.setTitle("Unprocessable Entity");

@@ -116,15 +116,34 @@ class BracketServiceTest {
     }
 
     @Test
-    void givenFewerThanFourCheckedInTeams_generateBracket_shouldThrowInsufficientTeamsException() {
-        List<UUID> insufficientTeams = List.of(TEAM_1_ID, TEAM_2_ID, TEAM_3_ID);
+    void givenFewerThanTwoCheckedInTeams_generateBracket_shouldThrowInsufficientTeamsException() {
+        List<UUID> insufficientTeams = List.of(TEAM_1_ID);
         when(bracketRepository.existsByTournamentId(TOURNAMENT_ID)).thenReturn(false);
         when(tournamentBracketService.prepareAndStartTournament(TOURNAMENT_ID, ORGANIZER_USER_ID))
                 .thenReturn(insufficientTeams);
 
         assertThatThrownBy(() -> bracketService.generateBracket(TOURNAMENT_ID, ORGANIZER_USER_ID))
                 .isInstanceOf(InsufficientTeamsForBracketException.class)
-                .hasMessageContaining("At least 4 checked-in teams are required");
+                .hasMessageContaining("At least 2 checked-in teams are required");
+    }
+
+    @Test
+    void givenTwoCheckedInTeams_generateBracket_shouldCreateSingleFinalMatch() {
+        List<UUID> twoTeams = List.of(TEAM_1_ID, TEAM_2_ID);
+        GenerateBracketResponse expectedResponse = new GenerateBracketResponse(BRACKET_ID, 1, 2, 0, 1);
+        when(bracketRepository.existsByTournamentId(TOURNAMENT_ID)).thenReturn(false);
+        when(tournamentBracketService.prepareAndStartTournament(TOURNAMENT_ID, ORGANIZER_USER_ID))
+                .thenReturn(twoTeams);
+        when(bracketRepository.save(any(BracketEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        GenerateBracketResponse response = bracketService.generateBracket(TOURNAMENT_ID, ORGANIZER_USER_ID);
+
+        assertThat(response)
+                .usingRecursiveComparison()
+                .ignoringFields("bracketId")
+                .isEqualTo(expectedResponse);
+        verify(matchBracketService).createBracketMatches(matchSeedsCaptor.capture());
+        assertThat(matchSeedsCaptor.getValue()).hasSize(1);
     }
 
     @Test
@@ -214,6 +233,68 @@ class BracketServiceTest {
 
         verify(standingRepository, never()).saveAll(any());
         verify(tournamentBracketService, never()).completeTournament(any());
+    }
+
+    @Test
+    void givenDisputedSemifinalResolvedAfterFinal_advanceWinnerOnMatchCompleted_shouldFinalizeStandingsAndComplete() {
+        BracketEntity bracket = buildBracketEntity(2);
+        List<BracketMatchView> matchesAfterResolution = List.of(
+                new BracketMatchView(MATCH_R1_1_ID, 1, 1, TEAM_1_ID, TEAM_4_ID, TEAM_1_ID, MatchStatus.COMPLETED, false),
+                new BracketMatchView(MATCH_R1_2_ID, 1, 2, TEAM_2_ID, TEAM_3_ID, TEAM_2_ID, MatchStatus.COMPLETED, false),
+                new BracketMatchView(MATCH_R2_1_ID, 2, 1, TEAM_1_ID, TEAM_2_ID, TEAM_1_ID, MatchStatus.COMPLETED, false)
+        );
+        when(bracketRepository.findByTournamentId(TOURNAMENT_ID)).thenReturn(Optional.of(bracket));
+        when(standingRepository.existsByTournamentId(TOURNAMENT_ID)).thenReturn(false);
+        when(matchBracketService.findMatchesByTournamentId(TOURNAMENT_ID)).thenReturn(matchesAfterResolution);
+
+        bracketService.advanceWinnerOnMatchCompleted(TOURNAMENT_ID, 1, 2, TEAM_2_ID);
+
+        verify(standingRepository).saveAll(standingsCaptor.capture());
+        assertThat(standingsCaptor.getValue())
+                .usingRecursiveComparison()
+                .ignoringFields("id")
+                .isEqualTo(buildThreeStandingEntities());
+        verify(tournamentBracketService).completeTournament(TOURNAMENT_ID);
+    }
+
+    @Test
+    void givenSemifinalDoubleForfeitAndSiblingWinner_handleDoubleForfeit_shouldAutoAdvanceSiblingAsByeToFinal() {
+        BracketEntity bracket = buildBracketEntity(2);
+        List<BracketMatchView> matches = List.of(
+                new BracketMatchView(MATCH_R1_1_ID, 1, 1, TEAM_1_ID, TEAM_4_ID, null, MatchStatus.FORFEIT, false),
+                new BracketMatchView(MATCH_R1_2_ID, 1, 2, TEAM_2_ID, TEAM_3_ID, TEAM_2_ID, MatchStatus.COMPLETED, false),
+                new BracketMatchView(MATCH_R2_1_ID, 2, 1, null, TEAM_2_ID, null, MatchStatus.PENDING, false)
+        );
+        when(bracketRepository.findByTournamentId(TOURNAMENT_ID)).thenReturn(Optional.of(bracket));
+        when(matchBracketService.findMatchesByTournamentId(TOURNAMENT_ID)).thenReturn(matches);
+
+        bracketService.handleDoubleForfeit(TOURNAMENT_ID, 1, 1);
+
+        verify(matchBracketService).completeMatchAsBye(TOURNAMENT_ID, 2, 1, TEAM_2_ID);
+    }
+
+    @Test
+    void givenBothSemifinalsDoubleForfeit_handleDoubleForfeit_shouldCloseFinalAsForfeitAndCompleteTournament() {
+        BracketEntity bracket = buildBracketEntity(2);
+        List<BracketMatchView> beforeFinalClose = List.of(
+                new BracketMatchView(MATCH_R1_1_ID, 1, 1, TEAM_1_ID, TEAM_4_ID, null, MatchStatus.FORFEIT, false),
+                new BracketMatchView(MATCH_R1_2_ID, 1, 2, TEAM_2_ID, TEAM_3_ID, null, MatchStatus.FORFEIT, false),
+                new BracketMatchView(MATCH_R2_1_ID, 2, 1, null, null, null, MatchStatus.PENDING, false)
+        );
+        List<BracketMatchView> afterFinalClose = List.of(
+                new BracketMatchView(MATCH_R1_1_ID, 1, 1, TEAM_1_ID, TEAM_4_ID, null, MatchStatus.FORFEIT, false),
+                new BracketMatchView(MATCH_R1_2_ID, 1, 2, TEAM_2_ID, TEAM_3_ID, null, MatchStatus.FORFEIT, false),
+                new BracketMatchView(MATCH_R2_1_ID, 2, 1, null, null, null, MatchStatus.FORFEIT, false)
+        );
+        when(bracketRepository.findByTournamentId(TOURNAMENT_ID)).thenReturn(Optional.of(bracket));
+        when(matchBracketService.findMatchesByTournamentId(TOURNAMENT_ID))
+                .thenReturn(beforeFinalClose)
+                .thenReturn(afterFinalClose);
+
+        bracketService.handleDoubleForfeit(TOURNAMENT_ID, 1, 1);
+
+        verify(matchBracketService).closeMatchAsDoubleForfeit(TOURNAMENT_ID, 2, 1);
+        verify(tournamentBracketService).completeTournament(TOURNAMENT_ID);
     }
 
     @Test
