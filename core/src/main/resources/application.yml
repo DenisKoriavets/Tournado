@@ -52,3 +52,8 @@ tournado:
   scheduler:
     enabled: ${SCHEDULER_ENABLED:true}
     poll-interval-ms: ${SCHEDULER_POLL_INTERVAL_MS:5000}
+  integrations:
+    chess-com:
+      base-url: ${CHESS_COM_BASE_URL:https://api.chess.com}
+      user-agent: Tournado/1.0
+      timeout-seconds: 5

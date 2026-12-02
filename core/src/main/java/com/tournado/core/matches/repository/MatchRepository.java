@@ -43,4 +43,6 @@ public interface MatchRepository extends JpaRepository<MatchEntity, UUID> {
     List<MatchEntity> findByStatusAndReadyDeadlineAtBefore(MatchStatus status, Instant now);
 
     List<MatchEntity> findByStatusAndBanDeadlineAtBefore(MatchStatus status, Instant now);
+
+    List<MatchEntity> findByStatus(MatchStatus status);
 }

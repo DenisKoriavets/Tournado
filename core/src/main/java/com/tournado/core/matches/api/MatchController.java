@@ -2,9 +2,11 @@ package com.tournado.core.matches.api;
 
 import com.tournado.core.common.security.CurrentUserProvider;
 import com.tournado.core.matches.api.dto.BanMapRequest;
+import com.tournado.core.matches.api.dto.ChessSyncResponse;
 import com.tournado.core.matches.api.dto.MatchCredentialsResponse;
 import com.tournado.core.matches.api.dto.MatchRoomResponse;
 import com.tournado.core.matches.api.dto.ReadyResponse;
+import com.tournado.core.matches.service.ChessSyncService;
 import com.tournado.core.matches.service.MatchFlowService;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -21,10 +23,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class MatchController {
 
     private final MatchFlowService matchFlowService;
+    private final ChessSyncService chessSyncService;
     private final CurrentUserProvider currentUserProvider;
 
-    public MatchController(MatchFlowService matchFlowService, CurrentUserProvider currentUserProvider) {
+    public MatchController(
+            MatchFlowService matchFlowService,
+            ChessSyncService chessSyncService,
+            CurrentUserProvider currentUserProvider) {
         this.matchFlowService = matchFlowService;
+        this.chessSyncService = chessSyncService;
         this.currentUserProvider = currentUserProvider;
     }
 
@@ -52,5 +59,11 @@ public class MatchController {
     public ResponseEntity<MatchCredentialsResponse> getCredentials(@PathVariable UUID matchId) {
         UUID userId = currentUserProvider.requireCurrentUser().userId();
         return ResponseEntity.ok(matchFlowService.getCredentials(matchId, userId));
+    }
+
+    @PostMapping("/{matchId}/chess/sync")
+    public ResponseEntity<ChessSyncResponse> syncChessMatch(@PathVariable UUID matchId) {
+        UUID userId = currentUserProvider.requireCurrentUser().userId();
+        return ResponseEntity.ok(chessSyncService.syncMatch(matchId, userId));
     }
 }
