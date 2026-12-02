@@ -58,12 +58,18 @@ public class TournamentCheckInLifecycleService {
     }
 
     @Scheduled(fixedDelayString = "${tournado.scheduler.poll-interval-ms:5000}")
-    public void runScheduledOpenCheckIns() {
-        if (!schedulerEnabled) {
-            return;
+    public void runScheduledRosterFreeze() {
+        if (schedulerEnabled) {
+            lockDueTournamentRosters();
         }
-        lockDueTournamentRosters();
-        openDueCheckIns();
+    }
+
+    @Scheduled(fixedDelayString = "${tournado.scheduler.poll-interval-ms:5000}")
+    @Transactional
+    public void runScheduledOpenCheckIns() {
+        if (schedulerEnabled) {
+            openDueCheckIns();
+        }
     }
 
     public void lockDueTournamentRosters() {

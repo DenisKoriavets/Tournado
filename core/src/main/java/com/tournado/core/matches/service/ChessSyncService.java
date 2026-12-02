@@ -30,6 +30,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -62,6 +63,7 @@ public class ChessSyncService {
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionOperations writeTransaction;
     private final Clock clock;
+    private final Set<UUID> unavailableAlertedMatchIds = ConcurrentHashMap.newKeySet();
 
     public ChessSyncService(
             MatchRepository matchRepository,
@@ -251,13 +253,18 @@ public class ChessSyncService {
         String team2ChessUser = extractChessUsername(findTeam(teamsById, match.getTeam2Id()));
         Instant matchStartedAt = match.getUpdatedAt() != null ? match.getUpdatedAt() : match.getCreatedAt();
         ChessSyncOutcome outcome = chessGameSyncClient.findMatchResult(team1ChessUser, team2ChessUser, matchStartedAt);
+        if (outcome.status() != ChessSyncOutcome.Status.UNAVAILABLE) {
+            unavailableAlertedMatchIds.remove(match.getId());
+        }
 
         return switch (outcome.status()) {
             case UNAVAILABLE -> {
                 if (throwOnUnavailable) {
                     throw new ChessApiUnavailableException();
                 }
-                eventPublisher.publishEvent(new ChessSyncUnavailableEvent(match.getTournamentId(), match.getId()));
+                if (unavailableAlertedMatchIds.add(match.getId())) {
+                    eventPublisher.publishEvent(new ChessSyncUnavailableEvent(match.getTournamentId(), match.getId()));
+                }
                 yield new ChessSyncResponse(null, null, null, null, "UNAVAILABLE");
             }
             case NOT_FOUND -> new ChessSyncResponse(null, null, null, null, "PENDING_RESULT");

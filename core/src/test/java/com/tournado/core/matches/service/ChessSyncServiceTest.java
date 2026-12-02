@@ -227,6 +227,26 @@ class ChessSyncServiceTest {
     }
 
     @Test
+    void givenRepeatedScheduledPollsWithUnavailableApi_syncActiveChessMatches_shouldAlertOncePerOutage() {
+        MatchEntity match = buildInProgressChessMatchEntity();
+        when(matchRepository.findByStatus(MatchStatus.IN_PROGRESS)).thenReturn(List.of(match));
+        when(tournamentQueryService.findTournamentById(CHESS_TOURNAMENT_ID))
+                .thenReturn(Optional.of(buildChessTournamentResponse()));
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeamsById());
+        when(chessImportLogRepository.findByMatchId(MATCH_ID)).thenReturn(Optional.empty());
+        when(chessGameSyncClient.findMatchResult("alice_chess", "bob_chess", NOW))
+                .thenReturn(ChessSyncOutcome.unavailable(), ChessSyncOutcome.unavailable(),
+                        ChessSyncOutcome.notFound(), ChessSyncOutcome.unavailable());
+
+        chessSyncService.syncActiveChessMatches();
+        chessSyncService.syncActiveChessMatches();
+        chessSyncService.syncActiveChessMatches();
+        chessSyncService.syncActiveChessMatches();
+
+        verify(eventPublisher, times(2)).publishEvent(new ChessSyncUnavailableEvent(CHESS_TOURNAMENT_ID, MATCH_ID));
+    }
+
+    @Test
     void givenScheduledPollWithNonChessAndFailingChessMatch_syncActiveChessMatches_shouldIsolateFailures() {
         MatchEntity cs2Match = buildInProgressCs2MatchEntity();
         MatchEntity chessMatch = buildInProgressChessMatchEntity();
