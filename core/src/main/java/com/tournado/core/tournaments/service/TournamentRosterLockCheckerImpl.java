@@ -4,14 +4,18 @@ import com.tournado.core.teams.service.TournamentRosterLockChecker;
 import com.tournado.core.tournaments.domain.RegistrationEntity;
 import com.tournado.core.tournaments.domain.RegistrationStatus;
 import com.tournado.core.tournaments.domain.TournamentEntity;
+import com.tournado.core.tournaments.domain.TournamentStatus;
 import com.tournado.core.tournaments.repository.RegistrationRepository;
 import com.tournado.core.tournaments.repository.RosterSnapshotRepository;
 import com.tournado.core.tournaments.repository.TournamentRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,20 +55,27 @@ public class TournamentRosterLockCheckerImpl implements TournamentRosterLockChec
             return false;
         }
 
-        List<UUID> registrationIds = activeRegistrations.stream()
-                .map(RegistrationEntity::getId)
-                .toList();
-        if (rosterSnapshotRepository.existsByRegistrationIdIn(registrationIds)) {
-            return true;
-        }
-
         List<UUID> tournamentIds = activeRegistrations.stream()
                 .map(RegistrationEntity::getTournamentId)
                 .distinct()
                 .toList();
+        Map<UUID, TournamentEntity> openTournamentsById = tournamentRepository.findAllById(tournamentIds).stream()
+                .filter(tournament -> tournament.getStatus() != TournamentStatus.COMPLETED)
+                .collect(Collectors.toMap(TournamentEntity::getId, Function.identity()));
+        if (openTournamentsById.isEmpty()) {
+            return false;
+        }
+
+        List<UUID> nonCompletedRegistrationIds = activeRegistrations.stream()
+                .filter(registration -> openTournamentsById.containsKey(registration.getTournamentId()))
+                .map(RegistrationEntity::getId)
+                .toList();
+        if (rosterSnapshotRepository.existsByRegistrationIdIn(nonCompletedRegistrationIds)) {
+            return true;
+        }
+
         Instant now = Instant.now(clock);
-        List<TournamentEntity> tournaments = tournamentRepository.findAllById(tournamentIds);
-        return tournaments.stream()
+        return openTournamentsById.values().stream()
                 .anyMatch(tournament -> now.isAfter(tournament.getRegistrationDeadlineAt()));
     }
 }

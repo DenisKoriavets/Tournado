@@ -11,18 +11,22 @@ import com.tournado.core.matches.domain.MatchCredentialsEntity;
 import com.tournado.core.matches.domain.MatchEntity;
 import com.tournado.core.matches.domain.MatchStatus;
 import com.tournado.core.matches.exception.BanPhaseCompletedException;
+import com.tournado.core.matches.exception.BanTurnExpiredException;
 import com.tournado.core.matches.exception.MapAlreadyBannedException;
 import com.tournado.core.matches.exception.MatchAccessDeniedException;
 import com.tournado.core.matches.exception.MatchNotFoundException;
 import com.tournado.core.matches.exception.MatchNotInProgressException;
 import com.tournado.core.matches.exception.NotYourBanTurnException;
+import com.tournado.core.matches.exception.ReadyCheckClosedException;
 import com.tournado.core.matches.repository.MatchBanRepository;
 import com.tournado.core.matches.repository.MatchCredentialsRepository;
 import com.tournado.core.matches.repository.MatchRepository;
+import com.tournado.core.matches.repository.ScoreSubmissionRepository;
 import com.tournado.core.teams.exception.OnlyCaptainAllowedException;
 import com.tournado.core.teams.service.TeamQueryService;
 import com.tournado.core.teams.service.TeamView;
 import com.tournado.core.tournaments.api.dto.TournamentResponse;
+import com.tournado.core.tournaments.service.TournamentParticipantsQueryService;
 import com.tournado.core.tournaments.service.TournamentQueryService;
 import java.time.Clock;
 import java.time.Duration;
@@ -48,31 +52,41 @@ public class MatchFlowService {
     private final MatchRepository matchRepository;
     private final MatchBanRepository matchBanRepository;
     private final MatchCredentialsRepository matchCredentialsRepository;
+    private final ScoreSubmissionRepository scoreSubmissionRepository;
     private final TeamQueryService teamQueryService;
     private final TournamentQueryService tournamentQueryService;
+    private final TournamentParticipantsQueryService tournamentParticipantsQueryService;
     private final Clock clock;
 
     public MatchFlowService(
             MatchRepository matchRepository,
             MatchBanRepository matchBanRepository,
             MatchCredentialsRepository matchCredentialsRepository,
+            ScoreSubmissionRepository scoreSubmissionRepository,
             TeamQueryService teamQueryService,
             TournamentQueryService tournamentQueryService,
+            TournamentParticipantsQueryService tournamentParticipantsQueryService,
             Clock clock) {
         this.matchRepository = matchRepository;
         this.matchBanRepository = matchBanRepository;
         this.matchCredentialsRepository = matchCredentialsRepository;
+        this.scoreSubmissionRepository = scoreSubmissionRepository;
         this.teamQueryService = teamQueryService;
         this.tournamentQueryService = tournamentQueryService;
+        this.tournamentParticipantsQueryService = tournamentParticipantsQueryService;
         this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public MatchRoomResponse getRoom(UUID matchId, UUID requestingUserId) {
         MatchEntity match = findMatchOrThrow(matchId);
-        TournamentResponse tournament = findTournamentOrThrow(match.getTournamentId());
         Map<UUID, TeamView> teamsById = teamQueryService.findTeamsByIds(
                 Set.of(match.getTeam1Id(), match.getTeam2Id()));
+        if (!isParticipant(teamsById, match, requestingUserId)
+                && !isOrganizer(match.getTournamentId(), requestingUserId)) {
+            throw new MatchAccessDeniedException();
+        }
+        TournamentResponse tournament = findTournamentOrThrow(match.getTournamentId());
         return toRoomResponse(match, tournament, teamsById, requestingUserId);
     }
 
@@ -84,6 +98,11 @@ public class MatchFlowService {
 
         if (match.getStatus() == MatchStatus.PENDING || match.getStatus() == MatchStatus.READY_CHECK) {
             Instant now = Instant.now(clock);
+            if (match.getStatus() == MatchStatus.READY_CHECK
+                    && match.getReadyDeadlineAt() != null
+                    && now.isAfter(match.getReadyDeadlineAt())) {
+                throw new ReadyCheckClosedException();
+            }
             if (match.getStatus() == MatchStatus.PENDING) {
                 match.setStatus(MatchStatus.READY_CHECK);
                 match.setReadyDeadlineAt(now.plus(READY_CHECK_WINDOW));
@@ -113,6 +132,9 @@ public class MatchFlowService {
         }
         if (!captainTeamId.equals(match.getCurrentBanTurnTeamId())) {
             throw new NotYourBanTurnException();
+        }
+        if (match.getBanDeadlineAt() != null && Instant.now(clock).isAfter(match.getBanDeadlineAt())) {
+            throw new BanTurnExpiredException();
         }
 
         TournamentResponse tournament = findTournamentOrThrow(match.getTournamentId());
@@ -227,6 +249,22 @@ public class MatchFlowService {
         throw new OnlyCaptainAllowedException();
     }
 
+    private boolean isOrganizer(UUID tournamentId, UUID userId) {
+        return tournamentParticipantsQueryService.findOrganizerId(tournamentId)
+                .map(userId::equals)
+                .orElse(false);
+    }
+
+    private UUID resolveParticipantTeamId(Map<UUID, TeamView> teamsById, MatchEntity match, UUID userId) {
+        if (isMember(teamsById.get(match.getTeam1Id()), userId)) {
+            return match.getTeam1Id();
+        }
+        if (isMember(teamsById.get(match.getTeam2Id()), userId)) {
+            return match.getTeam2Id();
+        }
+        return null;
+    }
+
     private boolean isParticipant(Map<UUID, TeamView> teamsById, MatchEntity match, UUID userId) {
         return isMember(teamsById.get(match.getTeam1Id()), userId) || isMember(teamsById.get(match.getTeam2Id()), userId);
     }
@@ -249,8 +287,9 @@ public class MatchFlowService {
                 .filter(map -> !bannedMapNames.contains(map))
                 .toList();
 
+        UUID callerTeamId = resolveParticipantTeamId(teamsById, match, requestingUserId);
         MatchCredentialsResponse credentials = null;
-        if (isParticipant(teamsById, match, requestingUserId)) {
+        if (callerTeamId != null) {
             credentials = matchCredentialsRepository.findByMatchId(match.getId())
                     .map(entity -> new MatchCredentialsResponse(
                             tournament.discipline(),
@@ -261,6 +300,8 @@ public class MatchFlowService {
                     ))
                     .orElse(null);
         }
+        boolean ownResultReported = callerTeamId != null
+                && scoreSubmissionRepository.existsByMatchIdAndTeamId(match.getId(), callerTeamId);
 
         return new MatchRoomResponse(
                 match.getId(),
@@ -274,7 +315,8 @@ public class MatchFlowService {
                 bannedMaps,
                 remainingMaps,
                 match.getDecidedMap(),
-                credentials
+                credentials,
+                ownResultReported
         );
     }
 

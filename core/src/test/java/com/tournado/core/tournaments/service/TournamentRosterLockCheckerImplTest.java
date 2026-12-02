@@ -4,6 +4,7 @@ import com.tournado.core.common.domain.Discipline;
 import com.tournado.core.tournaments.domain.RegistrationEntity;
 import com.tournado.core.tournaments.domain.RegistrationStatus;
 import com.tournado.core.tournaments.domain.TournamentEntity;
+import com.tournado.core.tournaments.domain.TournamentStatus;
 import com.tournado.core.tournaments.repository.RegistrationRepository;
 import com.tournado.core.tournaments.repository.RosterSnapshotRepository;
 import com.tournado.core.tournaments.repository.TournamentRepository;
@@ -80,14 +81,16 @@ class TournamentRosterLockCheckerImplTest {
     @Test
     void givenActiveRegistrationWithSnapshot_isTeamRosterLocked_shouldReturnTrue() {
         RegistrationEntity registration = buildRegistrationEntity(RegistrationStatus.REGISTERED);
+        TournamentEntity tournament = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
+        tournament.setStatus(TournamentStatus.IN_PROGRESS);
         when(registrationRepository.findByTeamIdAndStatusIn(TEAM_ID, ACTIVE_STATUSES))
                 .thenReturn(List.of(registration));
+        when(tournamentRepository.findAllById(List.of(TOURNAMENT_ID))).thenReturn(List.of(tournament));
         when(rosterSnapshotRepository.existsByRegistrationIdIn(List.of(REGISTRATION_ID))).thenReturn(true);
 
         boolean locked = checker.isTeamRosterLocked(TEAM_ID);
 
         assertThat(locked).isTrue();
-        verifyNoInteractions(tournamentRepository);
     }
 
     @Test
@@ -123,5 +126,20 @@ class TournamentRosterLockCheckerImplTest {
         boolean locked = checker.isTeamRosterLocked(TEAM_ID);
 
         assertThat(locked).isFalse();
+    }
+
+    @Test
+    void givenCompletedTournamentWithSnapshot_isTeamRosterLocked_shouldReturnFalse() {
+        RegistrationEntity registration = buildRegistrationEntity(RegistrationStatus.CHECKED_IN);
+        TournamentEntity tournament = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
+        tournament.setStatus(TournamentStatus.COMPLETED);
+        when(registrationRepository.findByTeamIdAndStatusIn(TEAM_ID, ACTIVE_STATUSES))
+                .thenReturn(List.of(registration));
+        when(tournamentRepository.findAllById(List.of(TOURNAMENT_ID))).thenReturn(List.of(tournament));
+
+        boolean locked = checker.isTeamRosterLocked(TEAM_ID);
+
+        assertThat(locked).isFalse();
+        verifyNoInteractions(rosterSnapshotRepository);
     }
 }

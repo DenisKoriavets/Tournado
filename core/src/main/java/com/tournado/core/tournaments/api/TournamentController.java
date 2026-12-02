@@ -1,5 +1,6 @@
 package com.tournado.core.tournaments.api;
 
+import com.tournado.core.common.security.AuthenticatedUser;
 import com.tournado.core.common.security.CurrentUserProvider;
 import com.tournado.core.tournaments.api.dto.CreateTournamentRequest;
 import com.tournado.core.tournaments.api.dto.TournamentResponse;
@@ -44,7 +45,10 @@ public class TournamentController {
 
     @GetMapping("/{id}")
     public ResponseEntity<TournamentResponse> getTournamentById(@PathVariable UUID id) {
-        TournamentResponse response = tournamentService.getTournamentById(id);
+        UUID viewerUserId = currentUserProvider.findCurrentUser()
+                .map(AuthenticatedUser::userId)
+                .orElse(null);
+        TournamentResponse response = tournamentService.getTournamentById(id, viewerUserId);
         return ResponseEntity.ok(response);
     }
 }

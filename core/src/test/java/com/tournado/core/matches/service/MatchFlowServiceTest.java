@@ -9,16 +9,20 @@ import com.tournado.core.matches.domain.MatchCredentialsEntity;
 import com.tournado.core.matches.domain.MatchEntity;
 import com.tournado.core.matches.domain.MatchStatus;
 import com.tournado.core.matches.exception.BanPhaseCompletedException;
+import com.tournado.core.matches.exception.BanTurnExpiredException;
 import com.tournado.core.matches.exception.MapAlreadyBannedException;
 import com.tournado.core.matches.exception.MatchAccessDeniedException;
 import com.tournado.core.matches.exception.MatchNotFoundException;
 import com.tournado.core.matches.exception.MatchNotInProgressException;
 import com.tournado.core.matches.exception.NotYourBanTurnException;
+import com.tournado.core.matches.exception.ReadyCheckClosedException;
 import com.tournado.core.matches.repository.MatchBanRepository;
 import com.tournado.core.matches.repository.MatchCredentialsRepository;
 import com.tournado.core.matches.repository.MatchRepository;
+import com.tournado.core.matches.repository.ScoreSubmissionRepository;
 import com.tournado.core.teams.exception.OnlyCaptainAllowedException;
 import com.tournado.core.teams.service.TeamQueryService;
+import com.tournado.core.tournaments.service.TournamentParticipantsQueryService;
 import com.tournado.core.tournaments.service.TournamentQueryService;
 import java.time.Clock;
 import java.time.ZoneOffset;
@@ -50,10 +54,16 @@ class MatchFlowServiceTest {
     private MatchCredentialsRepository matchCredentialsRepository;
 
     @Mock
+    private ScoreSubmissionRepository scoreSubmissionRepository;
+
+    @Mock
     private TeamQueryService teamQueryService;
 
     @Mock
     private TournamentQueryService tournamentQueryService;
+
+    @Mock
+    private TournamentParticipantsQueryService tournamentParticipantsQueryService;
 
     private MatchFlowService matchFlowService;
 
@@ -64,8 +74,10 @@ class MatchFlowServiceTest {
                 matchRepository,
                 matchBanRepository,
                 matchCredentialsRepository,
+                scoreSubmissionRepository,
                 teamQueryService,
                 tournamentQueryService,
+                tournamentParticipantsQueryService,
                 fixedClock
         );
     }
@@ -280,18 +292,73 @@ class MatchFlowServiceTest {
     }
 
     @Test
-    void givenNonParticipant_getRoom_shouldHideCredentials() {
+    void givenNonParticipantAndNonOrganizer_getRoom_shouldThrowMatchAccessDeniedException() {
+        MatchEntity match = buildInProgressCs2MatchEntity();
+        when(matchRepository.findById(MATCH_ID)).thenReturn(Optional.of(match));
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildTeamsById());
+        when(tournamentParticipantsQueryService.findOrganizerId(CS2_TOURNAMENT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> matchFlowService.getRoom(MATCH_ID, OUTSIDER_USER_ID))
+                .isInstanceOf(MatchAccessDeniedException.class);
+        verifyNoInteractions(matchCredentialsRepository, matchBanRepository);
+    }
+
+    @Test
+    void givenTournamentOrganizer_getRoom_shouldAllowViewWithoutCredentials() {
+        UUID organizerId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+        MatchEntity match = buildInProgressCs2MatchEntity();
+        when(matchRepository.findById(MATCH_ID)).thenReturn(Optional.of(match));
+        when(tournamentQueryService.findTournamentById(CS2_TOURNAMENT_ID))
+                .thenReturn(Optional.of(buildCs2TournamentResponse()));
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildTeamsById());
+        when(tournamentParticipantsQueryService.findOrganizerId(CS2_TOURNAMENT_ID)).thenReturn(Optional.of(organizerId));
+        when(matchBanRepository.findByMatchIdOrderByBanOrderAsc(MATCH_ID)).thenReturn(List.of());
+
+        MatchRoomResponse response = matchFlowService.getRoom(MATCH_ID, organizerId);
+
+        assertThat(response.credentials()).isNull();
+        assertThat(response.ownResultReported()).isFalse();
+        verify(matchCredentialsRepository, never()).findByMatchId(any());
+    }
+
+    @Test
+    void givenCaptainWithSubmittedScore_getRoom_shouldReportOwnResultReportedTrue() {
         MatchEntity match = buildInProgressCs2MatchEntity();
         when(matchRepository.findById(MATCH_ID)).thenReturn(Optional.of(match));
         when(tournamentQueryService.findTournamentById(CS2_TOURNAMENT_ID))
                 .thenReturn(Optional.of(buildCs2TournamentResponse()));
         when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildTeamsById());
         when(matchBanRepository.findByMatchIdOrderByBanOrderAsc(MATCH_ID)).thenReturn(List.of());
+        when(matchCredentialsRepository.findByMatchId(MATCH_ID)).thenReturn(Optional.of(buildCs2CredentialsEntity()));
+        when(scoreSubmissionRepository.existsByMatchIdAndTeamId(MATCH_ID, TEAM1_ID)).thenReturn(true);
 
-        MatchRoomResponse response = matchFlowService.getRoom(MATCH_ID, OUTSIDER_USER_ID);
+        MatchRoomResponse response = matchFlowService.getRoom(MATCH_ID, CAPTAIN1_ID);
 
-        assertThat(response.credentials()).isNull();
-        verify(matchCredentialsRepository, never()).findByMatchId(any());
+        assertThat(response.ownResultReported()).isTrue();
+    }
+
+    @Test
+    void givenExpiredReadyCheckDeadline_markReady_shouldThrowReadyCheckClosedException() {
+        MatchEntity match = buildReadyCheckMatchEntityWithTeam1Ready();
+        match.setReadyDeadlineAt(NOW.minusSeconds(1L));
+        when(matchRepository.findById(MATCH_ID)).thenReturn(Optional.of(match));
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildTeamsById());
+
+        assertThatThrownBy(() -> matchFlowService.markReady(MATCH_ID, CAPTAIN2_ID))
+                .isInstanceOf(ReadyCheckClosedException.class);
+        verify(matchRepository, never()).save(any());
+    }
+
+    @Test
+    void givenExpiredBanDeadline_banMap_shouldThrowBanTurnExpiredException() {
+        MatchEntity match = buildPickBanMatchEntity(TEAM1_ID);
+        match.setBanDeadlineAt(NOW.minusSeconds(1L));
+        when(matchRepository.findById(MATCH_ID)).thenReturn(Optional.of(match));
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildTeamsById());
+
+        assertThatThrownBy(() -> matchFlowService.banMap(MATCH_ID, CAPTAIN1_ID, "Vertigo"))
+                .isInstanceOf(BanTurnExpiredException.class);
+        verify(matchBanRepository, never()).save(any());
     }
 
     @Test

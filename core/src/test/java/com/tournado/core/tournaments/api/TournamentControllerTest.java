@@ -140,10 +140,25 @@ class TournamentControllerTest {
 
     @Test
     void givenExistingTournament_getTournamentById_shouldReturn200AndDetails() throws Exception {
-        TournamentResponse expected = buildExpectedTournamentResponse();
-        when(tournamentService.getTournamentById(TOURNAMENT_ID)).thenReturn(expected);
+        TournamentResponse expected = buildExpectedTournamentResponse().withoutServerConnect();
+        when(tournamentService.getTournamentById(TOURNAMENT_ID, null)).thenReturn(expected);
 
         MvcResult result = mockMvc.perform(get("/api/v1/tournaments/{id}", TOURNAMENT_ID))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        TournamentResponse actual = objectMapper.readValue(result.getResponse().getContentAsString(), TournamentResponse.class);
+        assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
+    }
+
+    @Test
+    void givenOrganizerViewer_getTournamentById_shouldPassViewerIdAndReturnServerConnect() throws Exception {
+        TournamentResponse expected = buildExpectedTournamentResponse();
+        String token = jwtTokenService.generateToken(ORGANIZER_AUTH_USER);
+        when(tournamentService.getTournamentById(TOURNAMENT_ID, ORGANIZER_USER_ID)).thenReturn(expected);
+
+        MvcResult result = mockMvc.perform(get("/api/v1/tournaments/{id}", TOURNAMENT_ID)
+                .cookie(new Cookie(jwtProperties.cookieName(), token)))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -155,7 +170,7 @@ class TournamentControllerTest {
     void givenNonExistentId_getTournamentById_shouldReturn404ProblemDetails() throws Exception {
         UUID nonExistentId = UUID.randomUUID();
         ProblemDetail expected = buildTournamentNotFoundProblemDetail(nonExistentId);
-        when(tournamentService.getTournamentById(nonExistentId))
+        when(tournamentService.getTournamentById(nonExistentId, null))
                 .thenThrow(new TournamentNotFoundException(nonExistentId));
 
         MvcResult result = mockMvc.perform(get("/api/v1/tournaments/{id}", nonExistentId))

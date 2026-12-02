@@ -200,8 +200,8 @@
 * **Errors:** `422 Unprocessable Entity` (`INVALID_SLOT_LIMIT`, `INVALID_SCHEDULE_ORDER`).
 
 #### 3.2 `GET /api/v1/tournaments/{id}`
-* **Stories:** US-11
-* **Description:** Public landing page view of tournament information.
+* **Stories:** US-11, US-26
+* **Description:** Public landing page view of tournament information. `cs2ServerConnect` is returned only when requested by the tournament organizer (`null` for anonymous visitors and non-organizers; match participants retrieve server credentials in Match Room after pre-match).
 * **Access:** Public
 * **Response `200 OK`:** Full tournament details, schedule timestamps, occupied slot count.
 * **Errors:** `404 Not Found` (`TOURNAMENT_NOT_FOUND`).
@@ -319,9 +319,9 @@
 ### Epic 6: Match Room & Pre-Match Flow (US-22 – US-26)
 
 #### 6.1 `GET /api/v1/matches/{matchId}/room`
-* **Stories:** US-22, US-23, US-25, US-26
-* **Description:** Retrieves live match room snapshot (ready status, deadlines, bans, credentials).
-* **Access:** Authenticated (Captains, Team Members, Organizer)
+* **Stories:** US-22, US-23, US-25, US-26, US-27
+* **Description:** Retrieves live match room snapshot (ready status, deadlines, bans, credentials, and whether the caller's team already submitted a score). `status` may be `PENDING`, `READY_CHECK`, `PICK_BAN`, `IN_PROGRESS`, `COMPLETED`, `FORFEIT`, or `DISPUTED`.
+* **Access:** Authenticated (Captains, Team Members, Organizer) — non-participants/non-organizers receive `403 Forbidden` (`MATCH_ACCESS_DENIED`)
 * **Response `200 OK`:**
   ```json
   {
@@ -346,7 +346,8 @@
     ],
     "remainingMaps": ["Mirage", "Inferno", "Nuke", "Ancient", "Anubis", "Dust II"],
     "decidedMap": null,
-    "credentials": null
+    "credentials": null,
+    "ownResultReported": false
   }
   ```
 
@@ -577,9 +578,10 @@
 
 #### 9.2 `GET /api/v1/tournaments/{tournamentId}/standings/export`
 * **Stories:** US-36
-* **Description:** Exports tournament final results in CSV format.
-* **Access:** Public / Organizer
-* **Response `200 OK`:** `text/csv; charset=utf-8` file download.
+* **Description:** Exports tournament final results in UTF-8 CSV format (with BOM for Excel). Sorted ascending by final placement; excluded/no-show teams are omitted.
+* **Access:** Organizer only (`401 AUTH_UNAUTHORIZED`, `403 AUTH_FORBIDDEN`)
+* **Response `200 OK`:** `text/csv; charset=utf-8` file download (`Content-Disposition: attachment`).
+* **Errors:** `401` (`AUTH_UNAUTHORIZED`), `403` (`AUTH_FORBIDDEN`), `404` (`TOURNAMENT_NOT_FOUND`), `409` (`TOURNAMENT_NOT_COMPLETED`).
 
 ---
 

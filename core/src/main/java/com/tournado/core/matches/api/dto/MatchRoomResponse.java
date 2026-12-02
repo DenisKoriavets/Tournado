@@ -18,6 +18,7 @@ public record MatchRoomResponse(
         List<BannedMapResponse> bannedMaps,
         List<String> remainingMaps,
         String decidedMap,
-        MatchCredentialsResponse credentials
+        MatchCredentialsResponse credentials,
+        boolean ownResultReported
 ) {
 }

@@ -79,7 +79,8 @@ public class RegistrationService {
         Objects.requireNonNull(teamId, "teamId must not be null");
         Objects.requireNonNull(actorUserId, "actorUserId must not be null");
 
-        TournamentEntity tournament = findTournamentOrThrow(tournamentId);
+        TournamentEntity tournament = tournamentRepository.findByIdForUpdate(tournamentId)
+                .orElseThrow(() -> new TournamentNotFoundException(tournamentId));
         Instant now = Instant.now(clock);
         if (tournament.getStatus() != TournamentStatus.REGISTRATION_OPEN
                 || now.isAfter(tournament.getRegistrationDeadlineAt())) {

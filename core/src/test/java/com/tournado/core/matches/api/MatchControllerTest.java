@@ -20,6 +20,7 @@ import com.tournado.core.matches.exception.MapAlreadyBannedException;
 import com.tournado.core.matches.exception.MatchAccessDeniedException;
 import com.tournado.core.matches.exception.MatchNotFoundException;
 import com.tournado.core.matches.exception.NotYourBanTurnException;
+import com.tournado.core.matches.exception.ReadyCheckClosedException;
 import com.tournado.core.matches.service.MatchFlowService;
 import com.tournado.core.teams.exception.OnlyCaptainAllowedException;
 import jakarta.servlet.http.Cookie;
@@ -80,7 +81,8 @@ class MatchControllerTest {
                 List.of(new BannedMapResponse("Vertigo", TEAM1_ID, 1)),
                 List.of("Mirage", "Inferno", "Nuke", "Ancient", "Anubis", "Dust II"),
                 null,
-                null
+                null,
+                false
         );
     }
 
@@ -110,6 +112,36 @@ class MatchControllerTest {
 
         MatchRoomResponse actual = objectMapper.readValue(result.getResponse().getContentAsString(), MatchRoomResponse.class);
         assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
+    }
+
+    @Test
+    void givenNonParticipantNonOrganizer_getRoom_shouldReturn403MatchAccessDeniedProblemDetail() throws Exception {
+        ProblemDetail expected = buildMatchAccessDeniedProblemDetail("/api/v1/matches/" + MATCH_ID + "/room");
+        String token = jwtTokenService.generateToken(buildCaptain1AuthUser());
+        when(matchFlowService.getRoom(MATCH_ID, CAPTAIN1_ID)).thenThrow(new MatchAccessDeniedException());
+
+        MvcResult result = mockMvc.perform(get("/api/v1/matches/{matchId}/room", MATCH_ID)
+                .cookie(new Cookie(jwtProperties.cookieName(), token)))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andReturn();
+
+        assertProblemDetailMatches(result, expected);
+    }
+
+    @Test
+    void givenExpiredReadyCheckDeadline_markReady_shouldReturn409ReadyCheckClosedProblemDetail() throws Exception {
+        String token = jwtTokenService.generateToken(buildCaptain1AuthUser());
+        when(matchFlowService.markReady(MATCH_ID, CAPTAIN1_ID)).thenThrow(new ReadyCheckClosedException());
+
+        MvcResult result = mockMvc.perform(post("/api/v1/matches/{matchId}/ready", MATCH_ID)
+                .cookie(new Cookie(jwtProperties.cookieName(), token)))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andReturn();
+
+        ProblemDetail actual = objectMapper.readValue(result.getResponse().getContentAsString(), ProblemDetail.class);
+        assertThat(actual.getProperties()).containsEntry("code", "READY_CHECK_CLOSED");
     }
 
     @Test

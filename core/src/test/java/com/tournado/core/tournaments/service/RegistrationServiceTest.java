@@ -83,7 +83,7 @@ class RegistrationServiceTest {
         TeamView team = buildFullCs2TeamView();
         RegistrationEntity expectedEntity = buildRegistrationEntity(RegistrationStatus.REGISTERED);
         RegisterTeamResponse expectedResponse = buildExpectedRegisterTeamResponse();
-        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournamentRepository.findByIdForUpdate(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
         when(teamQueryService.findTeamById(TEAM_ID)).thenReturn(Optional.of(team));
         when(registrationRepository.findByTournamentIdAndTeamId(TOURNAMENT_ID, TEAM_ID)).thenReturn(Optional.empty());
         when(registrationRepository.countByTournamentIdAndStatusIn(TOURNAMENT_ID, ACTIVE_STATUSES)).thenReturn(0L);
@@ -107,7 +107,7 @@ class RegistrationServiceTest {
     void givenNonCaptainUser_registerTeam_shouldThrowRegistrationCaptainForbiddenException() {
         TournamentEntity tournament = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
         TeamView team = buildFullCs2TeamView();
-        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournamentRepository.findByIdForUpdate(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
         when(teamQueryService.findTeamById(TEAM_ID)).thenReturn(Optional.of(team));
 
         assertThatThrownBy(() -> registrationService.registerTeam(TOURNAMENT_ID, TEAM_ID, OTHER_USER_ID))
@@ -119,7 +119,7 @@ class RegistrationServiceTest {
     void givenDisciplineMismatch_registerTeam_shouldThrowRegistrationDisciplineMismatchException() {
         TournamentEntity tournament = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
         TeamView chessTeam = buildFullChessTeamView();
-        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournamentRepository.findByIdForUpdate(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
         when(teamQueryService.findTeamById(SECOND_TEAM_ID)).thenReturn(Optional.of(chessTeam));
 
         assertThatThrownBy(() -> registrationService.registerTeam(TOURNAMENT_ID, SECOND_TEAM_ID, CAPTAIN_USER_ID))
@@ -133,7 +133,7 @@ class RegistrationServiceTest {
         TournamentEntity tournament = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
         TeamView team = buildFullCs2TeamView();
         RegistrationEntity existing = buildRegistrationEntity(RegistrationStatus.REGISTERED);
-        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournamentRepository.findByIdForUpdate(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
         when(teamQueryService.findTeamById(TEAM_ID)).thenReturn(Optional.of(team));
         when(registrationRepository.findByTournamentIdAndTeamId(TOURNAMENT_ID, TEAM_ID))
                 .thenReturn(Optional.of(existing));
@@ -147,7 +147,7 @@ class RegistrationServiceTest {
     void givenFullTournamentSlots_registerTeam_shouldThrowRegistrationClosedException() {
         TournamentEntity tournament = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
         TeamView team = buildFullCs2TeamView();
-        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournamentRepository.findByIdForUpdate(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
         when(teamQueryService.findTeamById(TEAM_ID)).thenReturn(Optional.of(team));
         when(registrationRepository.findByTournamentIdAndTeamId(TOURNAMENT_ID, TEAM_ID)).thenReturn(Optional.empty());
         when(registrationRepository.countByTournamentIdAndStatusIn(TOURNAMENT_ID, ACTIVE_STATUSES)).thenReturn(16L);
@@ -168,7 +168,7 @@ class RegistrationServiceTest {
                 Clock.fixed(REGISTRATION_DEADLINE.plus(5, ChronoUnit.MINUTES), ZoneOffset.UTC)
         );
         TournamentEntity tournament = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
-        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournamentRepository.findByIdForUpdate(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
 
         assertThatThrownBy(() -> lateService.registerTeam(TOURNAMENT_ID, TEAM_ID, CAPTAIN_USER_ID))
                 .isInstanceOf(RegistrationClosedException.class)
@@ -179,7 +179,7 @@ class RegistrationServiceTest {
     void givenIncompleteRoster_registerTeam_shouldThrowRosterNotFullException() {
         TournamentEntity tournament = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
         TeamView incompleteTeam = buildIncompleteCs2TeamView();
-        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournamentRepository.findByIdForUpdate(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
         when(teamQueryService.findTeamById(TEAM_ID)).thenReturn(Optional.of(incompleteTeam));
         when(registrationRepository.findByTournamentIdAndTeamId(TOURNAMENT_ID, TEAM_ID)).thenReturn(Optional.empty());
         when(registrationRepository.countByTournamentIdAndStatusIn(TOURNAMENT_ID, ACTIVE_STATUSES)).thenReturn(2L);
@@ -194,7 +194,7 @@ class RegistrationServiceTest {
         TournamentEntity tournament = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
         TeamView teamWithMissingIds = buildFullCs2TeamViewMissingSteamId();
         List<InvalidParam> expectedParams = buildExpectedMissingSteamIdParams();
-        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournamentRepository.findByIdForUpdate(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
         when(teamQueryService.findTeamById(TEAM_ID)).thenReturn(Optional.of(teamWithMissingIds));
         when(registrationRepository.findByTournamentIdAndTeamId(TOURNAMENT_ID, TEAM_ID)).thenReturn(Optional.empty());
         when(registrationRepository.countByTournamentIdAndStatusIn(TOURNAMENT_ID, ACTIVE_STATUSES)).thenReturn(2L);
@@ -328,7 +328,7 @@ class RegistrationServiceTest {
         TournamentEntity tournament = buildTournamentEntity(TOURNAMENT_ID, Discipline.BRAWL_STARS, 8);
         TeamView team = buildFullBrawlStarsTeamView();
         RegisterTeamResponse expectedResponse = buildExpectedRegisterSecondTeamResponse();
-        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournamentRepository.findByIdForUpdate(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
         when(teamQueryService.findTeamById(SECOND_TEAM_ID)).thenReturn(Optional.of(team));
         when(registrationRepository.findByTournamentIdAndTeamId(TOURNAMENT_ID, SECOND_TEAM_ID))
                 .thenReturn(Optional.empty());
@@ -348,7 +348,7 @@ class RegistrationServiceTest {
         TournamentEntity tournament = buildTournamentEntity(TOURNAMENT_ID, Discipline.CHESS, 32);
         TeamView team = buildFullChessTeamView();
         RegisterTeamResponse expectedResponse = buildExpectedRegisterSecondTeamResponse();
-        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(tournamentRepository.findByIdForUpdate(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
         when(teamQueryService.findTeamById(SECOND_TEAM_ID)).thenReturn(Optional.of(team));
         when(registrationRepository.findByTournamentIdAndTeamId(TOURNAMENT_ID, SECOND_TEAM_ID))
                 .thenReturn(Optional.empty());

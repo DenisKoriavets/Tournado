@@ -261,7 +261,7 @@ CREATE TABLE matches (
     version BIGINT NOT NULL DEFAULT 0,
     
     CONSTRAINT chk_matches_status CHECK (
-        status IN ('PENDING', 'READY_CHECK', 'PICK_BAN', 'IN_PROGRESS', 'COMPLETED', 'DISPUTED')
+        status IN ('PENDING', 'READY_CHECK', 'PICK_BAN', 'IN_PROGRESS', 'COMPLETED', 'FORFEIT', 'DISPUTED')
     ),
     CONSTRAINT uq_matches_round_order UNIQUE (tournament_id, round_number, match_order)
 );
