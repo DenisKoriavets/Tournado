@@ -135,6 +135,15 @@ public class MatchResultService implements MatchQueryService, MatchOutcomeServic
         return toView(match, scoreSubmissionRepository.findByMatchIdOrderBySubmittedAtAsc(matchId));
     }
 
+    @Transactional
+    public void forfeitMatch(UUID matchId, UUID winnerTeamId) {
+        MatchEntity match = matchRepository.findByIdForUpdate(matchId).orElseThrow(() -> new MatchNotFoundException(matchId));
+        if (match.getStatus() != MatchStatus.READY_CHECK) {
+            return;
+        }
+        closeAndAdvance(match, winnerTeamId, MatchStatus.FORFEIT);
+    }
+
     @Override
     @Transactional(readOnly = true)
     public Optional<MatchView> findMatchById(UUID matchId) {
@@ -163,7 +172,11 @@ public class MatchResultService implements MatchQueryService, MatchOutcomeServic
      * of match (round r + 1, order ceil(k / 2)). No next match means this was the final.
      */
     private void closeAndAdvance(MatchEntity match, UUID winnerTeamId) {
-        match.setStatus(MatchStatus.COMPLETED);
+        closeAndAdvance(match, winnerTeamId, MatchStatus.COMPLETED);
+    }
+
+    private void closeAndAdvance(MatchEntity match, UUID winnerTeamId, MatchStatus terminalStatus) {
+        match.setStatus(terminalStatus);
         match.setWinnerTeamId(winnerTeamId);
         matchRepository.save(match);
 

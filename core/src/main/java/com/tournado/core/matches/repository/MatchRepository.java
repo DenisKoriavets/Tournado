@@ -1,7 +1,9 @@
 package com.tournado.core.matches.repository;
 
 import com.tournado.core.matches.domain.MatchEntity;
+import com.tournado.core.matches.domain.MatchStatus;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,4 +39,8 @@ public interface MatchRepository extends JpaRepository<MatchEntity, UUID> {
             int roundNumber,
             int matchOrder
     );
+
+    List<MatchEntity> findByStatusAndReadyDeadlineAtBefore(MatchStatus status, Instant now);
+
+    List<MatchEntity> findByStatusAndBanDeadlineAtBefore(MatchStatus status, Instant now);
 }

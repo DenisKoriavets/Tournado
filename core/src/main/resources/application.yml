@@ -49,3 +49,6 @@ tournado:
     email-magic-link-ttl-minutes: 15
     public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:3000}
     steam-openid-endpoint: https://steamcommunity.com/openid/login
+  scheduler:
+    enabled: ${SCHEDULER_ENABLED:true}
+    poll-interval-ms: ${SCHEDULER_POLL_INTERVAL_MS:5000}

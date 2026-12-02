@@ -214,6 +214,18 @@ public class RegistrationService {
 
         TournamentEntity tournament = findTournamentOrThrow(tournamentId);
         verifyOrganizer(tournament, actorUserId);
+        return lockRostersInternal(tournament);
+    }
+
+    @Transactional
+    public LockRostersResponse lockRostersForTournament(UUID tournamentId) {
+        Objects.requireNonNull(tournamentId, "tournamentId must not be null");
+        TournamentEntity tournament = findTournamentOrThrow(tournamentId);
+        return lockRostersInternal(tournament);
+    }
+
+    private LockRostersResponse lockRostersInternal(TournamentEntity tournament) {
+        UUID tournamentId = tournament.getId();
 
         List<RegistrationEntity> registrations = registrationRepository.findByTournamentIdAndStatusInOrderByRegisteredAtAsc(
                 tournamentId,

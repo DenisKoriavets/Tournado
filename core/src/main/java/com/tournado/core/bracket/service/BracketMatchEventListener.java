@@ -19,6 +19,9 @@ public class BracketMatchEventListener {
 
     @EventListener
     public void onMatchCompleted(MatchCompletedEvent event) {
+        if (event.winnerTeamId() == null) {
+            return;
+        }
         BracketMatchView match = matchBracketService.findMatchById(event.matchId())
                 .orElseThrow(() -> new IllegalStateException(
                         "Completed match not found: '" + event.matchId() + "'."

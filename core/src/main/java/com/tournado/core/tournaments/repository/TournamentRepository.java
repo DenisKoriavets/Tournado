@@ -1,7 +1,11 @@
 package com.tournado.core.tournaments.repository;
 
 import com.tournado.core.tournaments.domain.TournamentEntity;
+import com.tournado.core.tournaments.domain.TournamentStatus;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,4 +20,15 @@ public interface TournamentRepository extends JpaRepository<TournamentEntity, UU
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT t FROM TournamentEntity t WHERE t.id = :id")
     Optional<TournamentEntity> findByIdForUpdate(@Param("id") UUID id);
+
+    List<TournamentEntity> findByStatusAndCheckInOpensAtLessThanEqualAndStartTimeAtGreaterThan(
+            TournamentStatus status,
+            Instant checkInOpensAt,
+            Instant startTimeAt
+    );
+
+    List<TournamentEntity> findByStatusInAndStartTimeAtLessThanEqual(
+            Collection<TournamentStatus> statuses,
+            Instant startTimeAt
+    );
 }

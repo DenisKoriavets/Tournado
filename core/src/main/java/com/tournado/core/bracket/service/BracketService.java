@@ -113,6 +113,22 @@ public class BracketService {
             throw new InsufficientTeamsForBracketException(activeTeamsCount);
         }
 
+        return createAndSaveBracket(tournamentId, checkedInTeamIds);
+    }
+
+    @Transactional
+    public void generateBracketAutomatically(UUID tournamentId) {
+        Objects.requireNonNull(tournamentId, "tournamentId must not be null");
+        if (bracketRepository.existsByTournamentId(tournamentId)) {
+            return;
+        }
+        tournamentBracketService.prepareAndStartTournamentIfReady(tournamentId, MIN_TEAMS_FOR_BRACKET)
+                .ifPresent(checkedInTeamIds -> createAndSaveBracket(tournamentId, checkedInTeamIds));
+    }
+
+    private GenerateBracketResponse createAndSaveBracket(UUID tournamentId, List<UUID> checkedInTeamIds) {
+        int activeTeamsCount = checkedInTeamIds.size();
+
         List<UUID> shuffledTeams = new ArrayList<>(checkedInTeamIds);
         Collections.shuffle(shuffledTeams, random);
 

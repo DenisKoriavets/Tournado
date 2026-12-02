@@ -133,7 +133,8 @@ public class MatchFlowService {
         if (!captainTeamId.equals(match.getCurrentBanTurnTeamId())) {
             throw new NotYourBanTurnException();
         }
-        if (match.getBanDeadlineAt() != null && Instant.now(clock).isAfter(match.getBanDeadlineAt())) {
+        Instant now = Instant.now(clock);
+        if (match.getBanDeadlineAt() != null && now.isAfter(match.getBanDeadlineAt())) {
             throw new BanTurnExpiredException();
         }
 
@@ -146,15 +147,51 @@ public class MatchFlowService {
             throw new MapAlreadyBannedException(normalizedMapName);
         }
 
+        return recordBanAndAdvance(match, tournament, captainTeamId, normalizedMapName, existingBans, bannedMapNames, now, userId);
+    }
+
+    @Transactional
+    public MatchRoomResponse autoBanRandomRemainingMap(UUID matchId) {
+        MatchEntity match = matchRepository.findByIdForUpdate(matchId)
+                .orElseThrow(() -> new MatchNotFoundException(matchId));
+        Instant now = Instant.now(clock);
+        if (match.getStatus() != MatchStatus.PICK_BAN
+                || match.getBanDeadlineAt() == null
+                || !now.isAfter(match.getBanDeadlineAt())) {
+            return null;
+        }
+        TournamentResponse tournament = findTournamentOrThrow(match.getTournamentId());
+        List<MatchBanEntity> existingBans = matchBanRepository.findByMatchIdOrderByBanOrderAsc(matchId);
+        Set<String> bannedMapNames = existingBans.stream().map(MatchBanEntity::getMapName).collect(Collectors.toSet());
+        List<String> availableMaps = tournament.mapPool().stream()
+                .filter(map -> !bannedMapNames.contains(map))
+                .toList();
+        if (availableMaps.isEmpty()) {
+            return null;
+        }
+        String selectedMap = availableMaps.get(ThreadLocalRandom.current().nextInt(availableMaps.size()));
+        UUID actingTeamId = match.getCurrentBanTurnTeamId() != null ? match.getCurrentBanTurnTeamId() : match.getTeam1Id();
+        return recordBanAndAdvance(match, tournament, actingTeamId, selectedMap, existingBans, bannedMapNames, now, null);
+    }
+
+    private MatchRoomResponse recordBanAndAdvance(
+            MatchEntity match,
+            TournamentResponse tournament,
+            UUID actingTeamId,
+            String mapName,
+            List<MatchBanEntity> existingBans,
+            Set<String> bannedMapNames,
+            Instant now,
+            UUID requestingUserId) {
         MatchBanEntity ban = new MatchBanEntity();
-        ban.setMatchId(matchId);
-        ban.setTeamId(captainTeamId);
-        ban.setMapName(normalizedMapName);
+        ban.setMatchId(match.getId());
+        ban.setTeamId(actingTeamId);
+        ban.setMapName(mapName);
         ban.setBanOrder(existingBans.size() + 1);
         matchBanRepository.save(ban);
 
         List<String> remainingMaps = tournament.mapPool().stream()
-                .filter(map -> !bannedMapNames.contains(map) && !map.equals(normalizedMapName))
+                .filter(map -> !bannedMapNames.contains(map) && !map.equals(mapName))
                 .toList();
 
         if (remainingMaps.size() == 1) {
@@ -164,14 +201,14 @@ public class MatchFlowService {
             match.setBanDeadlineAt(null);
             generateCredentials(match, tournament);
         } else {
-            UUID otherTeamId = captainTeamId.equals(match.getTeam1Id()) ? match.getTeam2Id() : match.getTeam1Id();
+            UUID otherTeamId = actingTeamId.equals(match.getTeam1Id()) ? match.getTeam2Id() : match.getTeam1Id();
             match.setCurrentBanTurnTeamId(otherTeamId);
-            match.setBanDeadlineAt(Instant.now(clock).plus(BAN_TURN_WINDOW));
+            match.setBanDeadlineAt(now.plus(BAN_TURN_WINDOW));
         }
         matchRepository.save(match);
 
         Map<UUID, TeamView> teamsById = teamQueryService.findTeamsByIds(Set.of(match.getTeam1Id(), match.getTeam2Id()));
-        return toRoomResponse(match, tournament, teamsById, userId);
+        return toRoomResponse(match, tournament, teamsById, requestingUserId);
     }
 
     @Transactional(readOnly = true)
@@ -256,6 +293,9 @@ public class MatchFlowService {
     }
 
     private UUID resolveParticipantTeamId(Map<UUID, TeamView> teamsById, MatchEntity match, UUID userId) {
+        if (userId == null) {
+            return null;
+        }
         if (isMember(teamsById.get(match.getTeam1Id()), userId)) {
             return match.getTeam1Id();
         }
@@ -266,7 +306,8 @@ public class MatchFlowService {
     }
 
     private boolean isParticipant(Map<UUID, TeamView> teamsById, MatchEntity match, UUID userId) {
-        return isMember(teamsById.get(match.getTeam1Id()), userId) || isMember(teamsById.get(match.getTeam2Id()), userId);
+        return userId != null && (isMember(teamsById.get(match.getTeam1Id()), userId)
+                || isMember(teamsById.get(match.getTeam2Id()), userId));
     }
 
     private boolean isMember(TeamView team, UUID userId) {
