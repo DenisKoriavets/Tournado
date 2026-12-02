@@ -6,9 +6,12 @@ import com.tournado.core.bracket.api.dto.GenerateBracketResponse;
 import com.tournado.core.bracket.api.dto.StandingsResponse;
 import com.tournado.core.bracket.exception.BracketAlreadyGeneratedException;
 import com.tournado.core.bracket.exception.InsufficientTeamsForBracketException;
+import com.tournado.core.bracket.exception.TournamentNotCompletedException;
 import com.tournado.core.bracket.service.BracketService;
+import com.tournado.core.bracket.service.StandingsCsvExportService;
 import com.tournado.core.common.exception.GlobalExceptionHandler;
 import com.tournado.core.common.security.CurrentUserProvider;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -39,6 +42,9 @@ class BracketControllerTest {
 
     @MockBean
     private BracketService bracketService;
+
+    @MockBean
+    private StandingsCsvExportService standingsCsvExportService;
 
     @MockBean
     private CurrentUserProvider currentUserProvider;
@@ -135,5 +141,33 @@ class BracketControllerTest {
                 StandingsResponse.class
         );
         assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
+    }
+
+    @Test
+    void givenOrganizerAndCompletedTournament_exportStandings_shouldReturn200CsvDownload() throws Exception {
+        byte[] csv = "\uFEFFPlace,Team Name,Players\n1,Navi,s1mple\n".getBytes(StandardCharsets.UTF_8);
+        when(currentUserProvider.requireCurrentUser()).thenReturn(ORGANIZER_AUTH_USER);
+        when(standingsCsvExportService.exportStandingsCsv(TOURNAMENT_ID, ORGANIZER_USER_ID)).thenReturn(csv);
+
+        mockMvc.perform(get("/api/v1/tournaments/{tournamentId}/standings/export", TOURNAMENT_ID))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("text/csv;charset=UTF-8"))
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"tournament-" + TOURNAMENT_ID + "-standings.csv\""))
+                .andExpect(content().bytes(csv));
+    }
+
+    @Test
+    void givenTournamentNotCompleted_exportStandings_shouldReturn409ProblemDetail() throws Exception {
+        when(currentUserProvider.requireCurrentUser()).thenReturn(ORGANIZER_AUTH_USER);
+        when(standingsCsvExportService.exportStandingsCsv(TOURNAMENT_ID, ORGANIZER_USER_ID))
+                .thenThrow(new TournamentNotCompletedException(TOURNAMENT_ID));
+
+        MvcResult result = mockMvc.perform(get("/api/v1/tournaments/{tournamentId}/standings/export", TOURNAMENT_ID))
+                .andExpect(status().isConflict())
+                .andReturn();
+
+        ProblemDetail actual = objectMapper.readValue(result.getResponse().getContentAsString(), ProblemDetail.class);
+        assertThat(actual.getProperties()).containsEntry("code", "TOURNAMENT_NOT_COMPLETED");
     }
 }

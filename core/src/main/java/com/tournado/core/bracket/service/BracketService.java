@@ -266,7 +266,15 @@ public class BracketService {
             return;
         }
 
-        // Final match completed -> compute 1st, 2nd, and 3rd places and complete tournament
+        // Final match completed -> compute standings and complete tournament only when no other disputed/open matches remain
+        List<BracketMatchView> allMatches = matchBracketService.findMatchesByTournamentId(tournamentId);
+        boolean hasUnresolvedOtherMatches = allMatches.stream()
+                .filter(m -> !(m.roundNumber() == roundNumber && m.matchOrder() == matchOrder))
+                .anyMatch(m -> m.status() == MatchStatus.DISPUTED
+                        || (m.status() != MatchStatus.COMPLETED && m.status() != MatchStatus.FORFEIT));
+        if (hasUnresolvedOtherMatches) {
+            return;
+        }
         finalizeTournamentStandings(tournamentId, bracket.getTotalRounds(), winnerTeamId);
         tournamentBracketService.completeTournament(tournamentId);
     }

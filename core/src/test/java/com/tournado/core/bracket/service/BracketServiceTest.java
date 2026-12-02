@@ -11,6 +11,7 @@ import com.tournado.core.bracket.repository.BracketRepository;
 import com.tournado.core.bracket.repository.TournamentStandingRepository;
 import com.tournado.core.matches.domain.MatchStatus;
 import com.tournado.core.matches.service.BracketMatchSeed;
+import com.tournado.core.matches.service.BracketMatchView;
 import com.tournado.core.matches.service.MatchBracketService;
 import com.tournado.core.teams.service.TeamQueryService;
 import com.tournado.core.tournaments.exception.TournamentNotFoundException;
@@ -191,6 +192,23 @@ class BracketServiceTest {
                 .ignoringFields("id")
                 .isEqualTo(expectedStandings);
         verify(tournamentBracketService).completeTournament(TOURNAMENT_ID);
+    }
+
+    @Test
+    void givenFinalMatchCompletedWhileSemifinalDisputed_advanceWinnerOnMatchCompleted_shouldNotCompleteTournament() {
+        BracketEntity bracket = buildBracketEntity(2);
+        List<BracketMatchView> matches = List.of(
+                new BracketMatchView(MATCH_R1_1_ID, 1, 1, TEAM_1_ID, TEAM_4_ID, TEAM_1_ID, MatchStatus.COMPLETED, false),
+                new BracketMatchView(MATCH_R1_2_ID, 1, 2, TEAM_2_ID, TEAM_3_ID, null, MatchStatus.DISPUTED, false),
+                new BracketMatchView(MATCH_R2_1_ID, 2, 1, TEAM_1_ID, TEAM_2_ID, TEAM_1_ID, MatchStatus.COMPLETED, false)
+        );
+        when(bracketRepository.findByTournamentId(TOURNAMENT_ID)).thenReturn(Optional.of(bracket));
+        when(matchBracketService.findMatchesByTournamentId(TOURNAMENT_ID)).thenReturn(matches);
+
+        bracketService.advanceWinnerOnMatchCompleted(TOURNAMENT_ID, 2, 1, TEAM_1_ID);
+
+        verify(standingRepository, never()).saveAll(any());
+        verify(tournamentBracketService, never()).completeTournament(any());
     }
 
     @Test
