@@ -106,6 +106,8 @@ public class MatchResultService implements MatchQueryService, MatchOutcomeServic
         }
 
         UUID winnerTeamId = team1Score > team2Score ? match.getTeam1Id() : match.getTeam2Id();
+        match.setTeam1Score(team1Score);
+        match.setTeam2Score(team2Score);
         closeAndAdvance(match, winnerTeamId);
         return new SubmitScoreResponse(MatchStatus.COMPLETED, winnerTeamId, true, true);
     }
@@ -125,7 +127,7 @@ public class MatchResultService implements MatchQueryService, MatchOutcomeServic
 
     @Override
     @Transactional
-    public MatchView completeMatch(UUID matchId, UUID winnerTeamId) {
+    public MatchView completeMatch(UUID matchId, UUID winnerTeamId, int team1Score, int team2Score) {
         MatchEntity match = matchRepository.findByIdForUpdate(matchId).orElseThrow(() -> new MatchNotFoundException(matchId));
         if (match.getStatus() != MatchStatus.IN_PROGRESS && match.getStatus() != MatchStatus.DISPUTED) {
             throw new MatchNotInProgressException(
@@ -134,6 +136,8 @@ public class MatchResultService implements MatchQueryService, MatchOutcomeServic
         if (!winnerTeamId.equals(match.getTeam1Id()) && !winnerTeamId.equals(match.getTeam2Id())) {
             throw new IllegalArgumentException("Winner '" + winnerTeamId + "' does not play in match '" + matchId + "'.");
         }
+        match.setTeam1Score(team1Score);
+        match.setTeam2Score(team2Score);
         closeAndAdvance(match, winnerTeamId);
         return toView(match, scoreSubmissionRepository.findByMatchIdOrderBySubmittedAtAsc(matchId));
     }

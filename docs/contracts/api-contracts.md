@@ -287,7 +287,7 @@
 
 #### 5.3 `GET /api/v1/tournaments/{tournamentId}/bracket`
 * **Stories:** US-21
-* **Description:** Returns the public single-elimination bracket tree with rounds and matches.
+* **Description:** Returns the public single-elimination bracket tree with rounds and matches. `team1Score` / `team2Score` hold the final score of a closed match (confirmed by both captains, set by the organizer's dispute ruling, or `1`/`0` for an imported Chess.com win) and are `null` for open matches, byes and forfeits.
 * **Access:** Public
 * **Response `200 OK`:**
   ```json
@@ -306,7 +306,9 @@
             "team1": { "id": "7a30368b-...", "name": "Navi Junior KMA" },
             "team2": { "id": "9c40479c-...", "name": "KPI Titans" },
             "winnerTeamId": null,
-            "isBye": false
+            "isBye": false,
+            "team1Score": null,
+            "team2Score": null
           }
         ]
       }

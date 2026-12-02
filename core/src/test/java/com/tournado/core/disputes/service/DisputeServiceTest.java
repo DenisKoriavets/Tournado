@@ -304,7 +304,7 @@ class DisputeServiceTest {
         when(matchQueryService.findMatchById(MATCH_ID)).thenReturn(Optional.of(buildDisputedMatch()));
         stubOrganizer();
         when(aiAnalysisResultRepository.findByDisputeId(DISPUTE_ID)).thenReturn(Optional.of(buildSuccessAnalysisEntity()));
-        when(matchOutcomeService.completeMatch(MATCH_ID, TEAM2_ID)).thenReturn(buildCompletedMatch(TEAM2_ID));
+        when(matchOutcomeService.completeMatch(MATCH_ID, TEAM2_ID, 0, 1)).thenReturn(buildCompletedMatch(TEAM2_ID));
 
         ResolveDisputeResponse response = disputeService.resolveDispute(DISPUTE_ID, ORGANIZER_ID, buildAcceptAiRequest());
 
@@ -323,7 +323,7 @@ class DisputeServiceTest {
         when(disputeRepository.findByIdForUpdate(DISPUTE_ID)).thenReturn(Optional.of(buildOpenDisputeEntity()));
         when(matchQueryService.findMatchById(MATCH_ID)).thenReturn(Optional.of(buildDisputedMatch()));
         stubOrganizer();
-        when(matchOutcomeService.completeMatch(MATCH_ID, TEAM1_ID)).thenReturn(buildCompletedMatch(TEAM1_ID));
+        when(matchOutcomeService.completeMatch(MATCH_ID, TEAM1_ID, 13, 9)).thenReturn(buildCompletedMatch(TEAM1_ID));
 
         ResolveDisputeResponse response = disputeService.resolveDispute(DISPUTE_ID, ORGANIZER_ID, buildManualRequest(13, 9));
 

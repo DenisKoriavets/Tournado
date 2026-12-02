@@ -107,7 +107,7 @@ class ChessSyncServiceTest {
                 .usingRecursiveComparison()
                 .ignoringFields("id")
                 .isEqualTo(buildExpectedChessImportLog("https://www.chess.com/game/live/12345678"));
-        verify(matchResultService).completeMatch(MATCH_ID, TEAM1_ID);
+        verify(matchResultService).completeMatch(MATCH_ID, TEAM1_ID, 1, 0);
         assertThat(response).usingRecursiveComparison().isEqualTo(
                 new ChessSyncResponse(
                         "https://www.chess.com/game/live/12345678",

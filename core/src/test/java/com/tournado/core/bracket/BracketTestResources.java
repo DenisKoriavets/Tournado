@@ -146,7 +146,9 @@ public final class BracketTestResources {
                         TEAM_4_ID,
                         TEAM_1_ID,
                         MatchStatus.COMPLETED,
-                        false
+                        false,
+                        13,
+                        9
                 ),
                 new BracketMatchView(
                         MATCH_R1_2_ID,
@@ -187,7 +189,9 @@ public final class BracketTestResources {
                                                 new BracketTeamDto(TEAM_1_ID, "Navi Junior KMA"),
                                                 new BracketTeamDto(TEAM_4_ID, "Mohyla Wolves"),
                                                 TEAM_1_ID,
-                                                false
+                                                false,
+                                                13,
+                                                9
                                         ),
                                         new BracketMatchDto(
                                                 MATCH_R1_2_ID,
@@ -196,7 +200,9 @@ public final class BracketTestResources {
                                                 new BracketTeamDto(TEAM_2_ID, "KPI Titans"),
                                                 new BracketTeamDto(TEAM_3_ID, "Lviv Lions"),
                                                 TEAM_2_ID,
-                                                false
+                                                false,
+                                                null,
+                                                null
                                         )
                                 )
                         ),
@@ -211,7 +217,9 @@ public final class BracketTestResources {
                                                 new BracketTeamDto(TEAM_1_ID, "Navi Junior KMA"),
                                                 new BracketTeamDto(TEAM_2_ID, "KPI Titans"),
                                                 null,
-                                                false
+                                                false,
+                                                null,
+                                                null
                                         )
                                 )
                         )

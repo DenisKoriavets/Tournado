@@ -13,7 +13,8 @@ public interface MatchOutcomeService {
     void markDisputed(UUID matchId);
 
     /**
-     * Closes the match with the given winner and advances the winner to the next bracket round (BR-42, BR-50).
+     * Closes the match with the given winner and final score and advances the winner to the next bracket
+     * round (BR-42, BR-50). The score is stored on the match so the public bracket can show it (US-21).
      */
-    MatchView completeMatch(UUID matchId, UUID winnerTeamId);
+    MatchView completeMatch(UUID matchId, UUID winnerTeamId, int team1Score, int team2Score);
 }

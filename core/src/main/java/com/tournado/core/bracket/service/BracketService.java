@@ -490,7 +490,9 @@ public class BracketService {
                             toTeamDto(match.team1Id(), teamsById),
                             toTeamDto(match.team2Id(), teamsById),
                             match.winnerTeamId(),
-                            match.isBye()
+                            match.isBye(),
+                            match.team1Score(),
+                            match.team2Score()
                     ));
         }
 

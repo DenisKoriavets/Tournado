@@ -97,7 +97,7 @@ class MatchResultServiceTest {
         verify(matchRepository, times(2)).save(captor.capture());
         verify(eventPublisher).publishEvent(new MatchCompletedEvent(MATCH_ID, CS2_TOURNAMENT_ID, TEAM1_ID, false));
         assertThat(captor.getAllValues()).usingRecursiveFieldByFieldElementComparator()
-                .containsExactly(buildCompletedMatchEntity(1, 1, TEAM1_ID), buildNextRoundMatchEntityWithTeam1(TEAM1_ID));
+                .containsExactly(buildCompletedMatchEntity(1, 1, TEAM1_ID, 13, 9), buildNextRoundMatchEntityWithTeam1(TEAM1_ID));
         assertThat(response).isEqualTo(new SubmitScoreResponse(MatchStatus.COMPLETED, TEAM1_ID, true, true));
     }
 
@@ -113,7 +113,7 @@ class MatchResultServiceTest {
         ArgumentCaptor<MatchEntity> captor = ArgumentCaptor.forClass(MatchEntity.class);
         verify(matchRepository, times(2)).save(captor.capture());
         assertThat(captor.getAllValues()).usingRecursiveFieldByFieldElementComparator()
-                .containsExactly(buildCompletedMatchEntity(1, 2, TEAM2_ID), buildNextRoundMatchEntityWithTeam2(TEAM2_ID));
+                .containsExactly(buildCompletedMatchEntity(1, 2, TEAM2_ID, 9, 13), buildNextRoundMatchEntityWithTeam2(TEAM2_ID));
         assertThat(response).isEqualTo(new SubmitScoreResponse(MatchStatus.COMPLETED, TEAM2_ID, true, true));
     }
 
@@ -226,13 +226,13 @@ class MatchResultServiceTest {
         when(scoreSubmissionRepository.findByMatchIdOrderBySubmittedAtAsc(MATCH_ID)).thenReturn(List.of(
                 buildScoreSubmissionEntity(TEAM1_ID, CAPTAIN1_ID, 13, 9)));
 
-        MatchView view = matchResultService.completeMatch(MATCH_ID, TEAM2_ID);
+        MatchView view = matchResultService.completeMatch(MATCH_ID, TEAM2_ID, 9, 13);
 
         ArgumentCaptor<MatchEntity> captor = ArgumentCaptor.forClass(MatchEntity.class);
         verify(matchRepository, times(2)).save(captor.capture());
         verify(eventPublisher).publishEvent(new MatchCompletedEvent(MATCH_ID, CS2_TOURNAMENT_ID, TEAM2_ID, false));
         assertThat(captor.getAllValues()).usingRecursiveFieldByFieldElementComparator()
-                .containsExactly(buildCompletedMatchEntity(1, 1, TEAM2_ID), buildNextRoundMatchEntityWithTeam1(TEAM2_ID));
+                .containsExactly(buildCompletedMatchEntity(1, 1, TEAM2_ID, 9, 13), buildNextRoundMatchEntityWithTeam1(TEAM2_ID));
         assertThat(view).usingRecursiveComparison().isEqualTo(buildExpectedCompletedMatchView(TEAM2_ID,
                 List.of(new ScoreSubmissionView(TEAM1_ID, 13, 9, NOW))));
     }
@@ -241,7 +241,7 @@ class MatchResultServiceTest {
     void givenCompletedMatch_completeMatch_shouldThrowMatchNotInProgressException() {
         when(matchRepository.findByIdForUpdate(MATCH_ID)).thenReturn(Optional.of(buildCompletedMatchEntity(1, 1, TEAM1_ID)));
 
-        assertThatThrownBy(() -> matchResultService.completeMatch(MATCH_ID, TEAM2_ID))
+        assertThatThrownBy(() -> matchResultService.completeMatch(MATCH_ID, TEAM2_ID, 9, 13))
                 .isInstanceOf(MatchNotInProgressException.class);
         verifyNoInteractions(eventPublisher);
     }
@@ -250,7 +250,7 @@ class MatchResultServiceTest {
     void givenWinnerNotPlayingInMatch_completeMatch_shouldRejectRuling() {
         when(matchRepository.findByIdForUpdate(MATCH_ID)).thenReturn(Optional.of(buildDisputedMatchEntity()));
 
-        assertThatThrownBy(() -> matchResultService.completeMatch(MATCH_ID, NEXT_MATCH_ID))
+        assertThatThrownBy(() -> matchResultService.completeMatch(MATCH_ID, NEXT_MATCH_ID, 9, 13))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(matchRepository, never()).save(any());
     }
