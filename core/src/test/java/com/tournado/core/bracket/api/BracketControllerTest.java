@@ -72,7 +72,7 @@ class BracketControllerTest {
         ProblemDetail expectedProblem = buildInsufficientTeamsProblemDetail();
         when(currentUserProvider.requireCurrentUser()).thenReturn(ORGANIZER_AUTH_USER);
         when(bracketService.generateBracket(TOURNAMENT_ID, ORGANIZER_USER_ID))
-                .thenThrow(new InsufficientTeamsForBracketException(3));
+                .thenThrow(new InsufficientTeamsForBracketException(1));
 
         MvcResult result = mockMvc.perform(post("/api/v1/tournaments/{tournamentId}/generate-bracket", TOURNAMENT_ID)
                         .contentType(MediaType.APPLICATION_JSON))

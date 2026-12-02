@@ -21,4 +21,17 @@ public interface MatchBracketService {
             UUID advancingTeamId,
             Instant readyDeadlineAt
     );
+
+    void completeMatchAsBye(
+            UUID tournamentId,
+            int targetRoundNumber,
+            int targetMatchOrder,
+            UUID winnerTeamId
+    );
+
+    void closeMatchAsDoubleForfeit(
+            UUID tournamentId,
+            int targetRoundNumber,
+            int targetMatchOrder
+    );
 }

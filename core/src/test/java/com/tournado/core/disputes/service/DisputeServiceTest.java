@@ -4,6 +4,7 @@ import com.tournado.core.disputes.api.dto.DisputeCardResponse;
 import com.tournado.core.disputes.api.dto.OpenDisputeResponse;
 import com.tournado.core.disputes.api.dto.ResolveDisputeResponse;
 import com.tournado.core.disputes.api.dto.TournamentDisputesResponse;
+import com.tournado.core.disputes.domain.AiAnalysisResultEntity;
 import com.tournado.core.disputes.domain.AiAnalysisStatus;
 import com.tournado.core.disputes.domain.DisputeEntity;
 import com.tournado.core.disputes.domain.DisputeResolutionSource;
@@ -20,6 +21,7 @@ import com.tournado.core.disputes.repository.AiAnalysisResultRepository;
 import com.tournado.core.disputes.repository.DisputeRepository;
 import com.tournado.core.matches.domain.MatchStatus;
 import com.tournado.core.matches.exception.ScoreTieNotAllowedException;
+import com.tournado.core.matches.service.ChessDrawDetectedEvent;
 import com.tournado.core.matches.service.MatchOutcomeService;
 import com.tournado.core.matches.service.MatchQueryService;
 import com.tournado.core.teams.exception.OnlyCaptainAllowedException;
@@ -389,5 +391,37 @@ class DisputeServiceTest {
         assertThatThrownBy(() -> disputeService.resolveDispute(DISPUTE_ID, CAPTAIN1_ID, buildManualRequest(13, 9)))
                 .isInstanceOf(OnlyOrganizerAllowedException.class);
         verifyNoInteractions(matchOutcomeService);
+    }
+
+    @Test
+    void givenChessDrawDetectedEvent_onChessDrawDetected_shouldCreateOpenDisputeUnrecognizedAnalysisAndPublishEvent() {
+        ChessDrawDetectedEvent event = new ChessDrawDetectedEvent(
+                MATCH_ID, TOURNAMENT_ID, TEAM1_ID, CAPTAIN1_ID, "https://www.chess.com/game/live/77777777");
+        when(disputeRepository.existsByMatchIdAndStatus(MATCH_ID, DisputeStatus.OPEN)).thenReturn(false);
+
+        disputeService.onChessDrawDetected(event);
+
+        ArgumentCaptor<DisputeEntity> disputeCaptor = ArgumentCaptor.forClass(DisputeEntity.class);
+        ArgumentCaptor<AiAnalysisResultEntity> analysisCaptor = ArgumentCaptor.forClass(AiAnalysisResultEntity.class);
+        verify(disputeRepository).saveAndFlush(disputeCaptor.capture());
+        verify(aiAnalysisResultRepository).save(analysisCaptor.capture());
+        UUID disputeId = disputeCaptor.getValue().getId();
+        verify(screenshotStorage).store(eq("disputes/" + disputeId + ".png"), any(byte[].class));
+        assertThat(disputeCaptor.getValue().getStatus()).isEqualTo(DisputeStatus.OPEN);
+        assertThat(analysisCaptor.getValue().getStatus()).isEqualTo(AiAnalysisStatus.UNRECOGNIZED);
+        verify(eventPublisher).publishEvent(new DisputeLifecycleEvent(
+                DisputeLifecycleEvent.Type.DISPUTE_OPENED, disputeId, TOURNAMENT_ID, MATCH_ID));
+    }
+
+    @Test
+    void givenExistingOpenDispute_onChessDrawDetected_shouldSkipDuplicateCreation() {
+        ChessDrawDetectedEvent event = new ChessDrawDetectedEvent(
+                MATCH_ID, TOURNAMENT_ID, TEAM1_ID, CAPTAIN1_ID, "https://www.chess.com/game/live/77777777");
+        when(disputeRepository.existsByMatchIdAndStatus(MATCH_ID, DisputeStatus.OPEN)).thenReturn(true);
+
+        disputeService.onChessDrawDetected(event);
+
+        verify(disputeRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(screenshotStorage, aiAnalysisResultRepository, eventPublisher);
     }
 }

@@ -1,6 +1,7 @@
 package com.tournado.core.tournaments.service;
 
 import com.tournado.core.common.domain.Discipline;
+import com.tournado.core.tournaments.domain.RegistrationStatus;
 import com.tournado.core.tournaments.domain.TournamentEntity;
 import com.tournado.core.tournaments.domain.TournamentStatus;
 import com.tournado.core.tournaments.repository.TournamentRepository;
@@ -8,6 +9,7 @@ import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,12 +27,15 @@ class TournamentCheckInLifecycleServiceTest {
     @Mock
     private TournamentRepository tournamentRepository;
 
+    @Mock
+    private RegistrationService registrationService;
+
     private TournamentCheckInLifecycleService service;
 
     @BeforeEach
     void setUp() {
         Clock checkInTimeClock = Clock.fixed(CHECK_IN_OPENS, ZoneOffset.UTC);
-        service = new TournamentCheckInLifecycleService(tournamentRepository, checkInTimeClock);
+        service = new TournamentCheckInLifecycleService(tournamentRepository, registrationService, checkInTimeClock);
     }
 
     @Test
@@ -62,5 +67,35 @@ class TournamentCheckInLifecycleServiceTest {
         service.openDueCheckIns();
 
         verify(tournamentRepository, never()).save(any());
+    }
+
+    @Test
+    void givenTournamentPastRegistrationDeadline_lockDueTournamentRosters_shouldFreezeSnapshots() {
+        when(tournamentRepository.findTournamentIdsNeedingRosterFreeze(
+                List.of(TournamentStatus.REGISTRATION_OPEN, TournamentStatus.CHECK_IN_ACTIVE),
+                List.of(RegistrationStatus.REGISTERED, RegistrationStatus.CHECKED_IN),
+                CHECK_IN_OPENS))
+                .thenReturn(List.of(TOURNAMENT_ID));
+
+        service.lockDueTournamentRosters();
+
+        verify(registrationService).lockRostersForTournament(TOURNAMENT_ID);
+    }
+
+    @Test
+    void givenOneTournamentFailsFreeze_lockDueTournamentRosters_shouldContinueRemainingTournaments() {
+        UUID secondTournamentId = UUID.randomUUID();
+        when(tournamentRepository.findTournamentIdsNeedingRosterFreeze(
+                List.of(TournamentStatus.REGISTRATION_OPEN, TournamentStatus.CHECK_IN_ACTIVE),
+                List.of(RegistrationStatus.REGISTERED, RegistrationStatus.CHECKED_IN),
+                CHECK_IN_OPENS))
+                .thenReturn(List.of(TOURNAMENT_ID, secondTournamentId));
+        doThrow(new IllegalStateException("broken roster"))
+                .when(registrationService)
+                .lockRostersForTournament(TOURNAMENT_ID);
+
+        service.lockDueTournamentRosters();
+
+        verify(registrationService).lockRostersForTournament(secondTournamentId);
     }
 }

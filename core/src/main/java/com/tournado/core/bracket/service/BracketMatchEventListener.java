@@ -25,14 +25,14 @@ public class BracketMatchEventListener {
 
     @EventListener
     public void onMatchCompleted(MatchCompletedEvent event) {
-        if (event.winnerTeamId() == null) {
-            bracketService.handleDoubleForfeit(event.tournamentId());
-            return;
-        }
         BracketMatchView match = matchBracketService.findMatchById(event.matchId())
                 .orElseThrow(() -> new IllegalStateException(
                         "Completed match not found: '" + event.matchId() + "'."
                 ));
+        if (event.winnerTeamId() == null) {
+            bracketService.handleDoubleForfeit(event.tournamentId(), match.roundNumber(), match.matchOrder());
+            return;
+        }
         bracketService.advanceWinnerOnMatchCompleted(
                 event.tournamentId(),
                 match.roundNumber(),

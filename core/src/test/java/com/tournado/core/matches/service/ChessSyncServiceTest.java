@@ -29,6 +29,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import static com.tournado.core.matches.MatchTestResources.*;
 import static org.assertj.core.api.Assertions.*;
@@ -58,6 +59,9 @@ class ChessSyncServiceTest {
     @Mock
     private TournamentParticipantsQueryService tournamentParticipantsQueryService;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private ChessSyncService chessSyncService;
 
     @BeforeEach
@@ -71,6 +75,7 @@ class ChessSyncServiceTest {
                 teamQueryService,
                 tournamentQueryService,
                 tournamentParticipantsQueryService,
+                eventPublisher,
                 fixedClock
         );
     }
@@ -218,6 +223,27 @@ class ChessSyncServiceTest {
         chessSyncService.syncActiveChessMatches();
 
         verifyNoInteractions(matchResultService);
+        verify(eventPublisher).publishEvent(new ChessSyncUnavailableEvent(CHESS_TOURNAMENT_ID, MATCH_ID));
+    }
+
+    @Test
+    void givenRepeatedScheduledPollsWithUnavailableApi_syncActiveChessMatches_shouldAlertOncePerOutage() {
+        MatchEntity match = buildInProgressChessMatchEntity();
+        when(matchRepository.findByStatus(MatchStatus.IN_PROGRESS)).thenReturn(List.of(match));
+        when(tournamentQueryService.findTournamentById(CHESS_TOURNAMENT_ID))
+                .thenReturn(Optional.of(buildChessTournamentResponse()));
+        when(teamQueryService.findTeamsByIds(Set.of(TEAM1_ID, TEAM2_ID))).thenReturn(buildChessTeamsById());
+        when(chessImportLogRepository.findByMatchId(MATCH_ID)).thenReturn(Optional.empty());
+        when(chessGameSyncClient.findMatchResult("alice_chess", "bob_chess", NOW))
+                .thenReturn(ChessSyncOutcome.unavailable(), ChessSyncOutcome.unavailable(),
+                        ChessSyncOutcome.notFound(), ChessSyncOutcome.unavailable());
+
+        chessSyncService.syncActiveChessMatches();
+        chessSyncService.syncActiveChessMatches();
+        chessSyncService.syncActiveChessMatches();
+        chessSyncService.syncActiveChessMatches();
+
+        verify(eventPublisher, times(2)).publishEvent(new ChessSyncUnavailableEvent(CHESS_TOURNAMENT_ID, MATCH_ID));
     }
 
     @Test
@@ -240,6 +266,13 @@ class ChessSyncServiceTest {
 
         verify(chessImportLogRepository).save(any(ChessImportLogEntity.class));
         verify(matchResultService).markDisputed(NEXT_MATCH_ID);
+        verify(eventPublisher).publishEvent(new ChessDrawDetectedEvent(
+                NEXT_MATCH_ID,
+                CHESS_TOURNAMENT_ID,
+                TEAM1_ID,
+                CAPTAIN1_ID,
+                "https://www.chess.com/game/live/77777777"
+        ));
         verify(matchRepository, never()).findByIdForUpdate(MATCH_ID);
     }
 }

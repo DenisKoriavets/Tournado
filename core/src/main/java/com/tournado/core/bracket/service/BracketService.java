@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -47,7 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class BracketService {
 
-    private static final int MIN_TEAMS_FOR_BRACKET = 4;
+    private static final int MIN_TEAMS_FOR_BRACKET = 2;
     private static final Duration READY_CHECK_WINDOW = Duration.ofMinutes(10);
 
     private final BracketRepository bracketRepository;
@@ -270,6 +271,16 @@ public class BracketService {
                     winnerTeamId,
                     readyDeadline
             );
+            List<BracketMatchView> allMatches = matchBracketService.findMatchesByTournamentId(tournamentId);
+            Optional<BracketMatchView> sibling = findSiblingMatch(allMatches, roundNumber, matchOrder);
+            if (sibling.isPresent()
+                    && sibling.get().status() == MatchStatus.FORFEIT
+                    && sibling.get().winnerTeamId() == null) {
+                matchBracketService.completeMatchAsBye(tournamentId, nextRound, nextMatchOrder, winnerTeamId);
+                advanceWinnerOnMatchCompleted(tournamentId, nextRound, nextMatchOrder, winnerTeamId);
+                return;
+            }
+            finalizeIfBracketComplete(tournamentId, bracket, allMatches);
             eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
             return;
         }
@@ -298,12 +309,62 @@ public class BracketService {
             return;
         }
         List<BracketMatchView> allMatches = matchBracketService.findMatchesByTournamentId(tournamentId);
+        finalizeIfBracketComplete(tournamentId, bracket, allMatches);
+        eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
+    }
+
+    @Transactional
+    public void handleDoubleForfeit(UUID tournamentId, int roundNumber, int matchOrder) {
+        Objects.requireNonNull(tournamentId, "tournamentId must not be null");
+        BracketEntity bracket = bracketRepository.findByTournamentId(tournamentId).orElse(null);
+        if (bracket == null) {
+            eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
+            return;
+        }
+        List<BracketMatchView> allMatches = matchBracketService.findMatchesByTournamentId(tournamentId);
+        if (roundNumber < bracket.getTotalRounds()) {
+            Optional<BracketMatchView> sibling = findSiblingMatch(allMatches, roundNumber, matchOrder);
+            if (sibling.isPresent() && isTerminalMatch(sibling.get())) {
+                int nextRound = roundNumber + 1;
+                int nextMatchOrder = (matchOrder + 1) / 2;
+                UUID siblingWinner = sibling.get().winnerTeamId();
+                if (siblingWinner != null) {
+                    matchBracketService.completeMatchAsBye(tournamentId, nextRound, nextMatchOrder, siblingWinner);
+                    advanceWinnerOnMatchCompleted(tournamentId, nextRound, nextMatchOrder, siblingWinner);
+                    return;
+                }
+                matchBracketService.closeMatchAsDoubleForfeit(tournamentId, nextRound, nextMatchOrder);
+                handleDoubleForfeit(tournamentId, nextRound, nextMatchOrder);
+                return;
+            }
+        }
+        finalizeIfBracketComplete(tournamentId, bracket, allMatches);
+        eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
+    }
+
+    private Optional<BracketMatchView> findSiblingMatch(
+            List<BracketMatchView> allMatches,
+            int roundNumber,
+            int matchOrder) {
+        int siblingOrder = (matchOrder % 2) == 1 ? matchOrder + 1 : matchOrder - 1;
+        return allMatches.stream()
+                .filter(m -> m.roundNumber() == roundNumber && m.matchOrder() == siblingOrder)
+                .findFirst();
+    }
+
+    private boolean isTerminalMatch(BracketMatchView match) {
+        return match.status() == MatchStatus.COMPLETED || match.status() == MatchStatus.FORFEIT;
+    }
+
+    private void finalizeIfBracketComplete(
+            UUID tournamentId,
+            BracketEntity bracket,
+            List<BracketMatchView> allMatches) {
         BracketMatchView finalMatch = allMatches.stream()
                 .filter(m -> m.roundNumber() == bracket.getTotalRounds() && m.matchOrder() == 1)
                 .findFirst()
                 .orElse(null);
-        boolean allFinished = !allMatches.isEmpty() && allMatches.stream()
-                .allMatch(m -> m.status() == MatchStatus.COMPLETED || m.status() == MatchStatus.FORFEIT);
+        boolean allFinished = !allMatches.isEmpty() && allMatches.stream().allMatch(this::isTerminalMatch);
         boolean finalDoubleForfeit = finalMatch != null
                 && finalMatch.status() == MatchStatus.FORFEIT
                 && finalMatch.winnerTeamId() == null;
@@ -314,7 +375,6 @@ public class BracketService {
             }
             tournamentBracketService.completeTournament(tournamentId);
         }
-        eventPublisher.publishEvent(new BracketUpdatedEvent(tournamentId));
     }
 
     @Transactional(readOnly = true)

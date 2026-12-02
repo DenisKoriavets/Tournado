@@ -31,6 +31,7 @@ import com.tournado.core.disputes.repository.DisputeRepository;
 import com.tournado.core.matches.domain.MatchStatus;
 import com.tournado.core.matches.exception.MatchNotFoundException;
 import com.tournado.core.matches.exception.ScoreTieNotAllowedException;
+import com.tournado.core.matches.service.ChessDrawDetectedEvent;
 import com.tournado.core.matches.service.MatchOutcomeService;
 import com.tournado.core.matches.service.MatchQueryService;
 import com.tournado.core.matches.service.MatchView;
@@ -54,6 +55,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -431,4 +433,55 @@ public class DisputeService {
     private String screenshotUrl(UUID disputeId) {
         return "/api/v1/disputes/" + disputeId + "/screenshot";
     }
+
+    @EventListener
+    @Transactional
+    public void onChessDrawDetected(ChessDrawDetectedEvent event) {
+        if (disputeRepository.existsByMatchIdAndStatus(event.matchId(), DisputeStatus.OPEN)) {
+            return;
+        }
+        UUID disputeId = UUID.randomUUID();
+        String path = "disputes/" + disputeId + ".png";
+        Instant now = Instant.now(clock);
+
+        DisputeEntity dispute = new DisputeEntity();
+        dispute.setId(disputeId);
+        dispute.setMatchId(event.matchId());
+        dispute.setOpenedByTeamId(event.initiatorTeamId());
+        dispute.setOpenedByUserId(event.initiatorUserId());
+        dispute.setStatus(DisputeStatus.OPEN);
+        dispute.setScreenshotFilePath(path);
+        dispute.setScreenshotMimeType("image/png");
+        dispute.setScreenshotFileSizeBytes(CHESS_DRAW_PLACEHOLDER_PNG.length);
+        dispute.setCreatedAt(now);
+
+        disputeRepository.saveAndFlush(dispute);
+        screenshotStorage.store(path, CHESS_DRAW_PLACEHOLDER_PNG);
+
+        AiAnalysisResultEntity analysis = new AiAnalysisResultEntity();
+        analysis.setId(UUID.randomUUID());
+        analysis.setDisputeId(disputeId);
+        analysis.setStatus(AiAnalysisStatus.UNRECOGNIZED);
+        analysis.setNicknameChecks(List.of());
+        analysis.setNicknamesMatchedAll(false);
+        analysis.setRawResponsePayload(event.externalGameUrl() == null
+                ? Map.of("reason", "CHESS_COM_DRAW")
+                : Map.of("reason", "CHESS_COM_DRAW", "externalGameUrl", event.externalGameUrl()));
+        analysis.setAnalyzedAt(now);
+        aiAnalysisResultRepository.save(analysis);
+
+        eventPublisher.publishEvent(new DisputeLifecycleEvent(
+                DisputeLifecycleEvent.Type.DISPUTE_OPENED, disputeId, event.tournamentId(), event.matchId()));
+    }
+
+    private static final byte[] CHESS_DRAW_PLACEHOLDER_PNG = new byte[] {
+            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, (byte) 0xC4, (byte) 0x89,
+            0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54,
+            0x78, (byte) 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01,
+            0x0D, 0x0A, 0x2D, (byte) 0xB4,
+            0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, (byte) 0xAE, 0x42, 0x60, (byte) 0x82
+    };
 }
