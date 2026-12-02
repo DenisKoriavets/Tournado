@@ -2,6 +2,7 @@ package com.tournado.core.disputes.service;
 
 import com.tournado.core.disputes.domain.DisputeStatus;
 import com.tournado.core.disputes.repository.DisputeRepository;
+import com.tournado.core.matches.service.ChessSyncUnavailableEvent;
 import com.tournado.core.matches.service.MatchQueryService;
 import com.tournado.core.matches.service.MatchView;
 import java.time.Clock;
@@ -43,10 +44,7 @@ public class DisputeDashboardNotifier {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onDisputeLifecycleEvent(DisputeLifecycleEvent event) {
         try {
-            List<UUID> matchIds = matchQueryService.findMatchesByTournamentId(event.tournamentId()).stream()
-                    .map(MatchView::id)
-                    .toList();
-            long openCount = matchIds.isEmpty() ? 0 : disputeRepository.countByMatchIdInAndStatus(matchIds, DisputeStatus.OPEN);
+            long openCount = countOpenDisputes(event.tournamentId());
             DashboardEvent payload = new DashboardEvent(
                     event.type().name(),
                     event.tournamentId(),
@@ -58,5 +56,29 @@ public class DisputeDashboardNotifier {
         } catch (RuntimeException ex) {
             LOG.warn("Failed to broadcast dashboard event {} for dispute {}", event.type(), event.disputeId(), ex);
         }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onChessSyncUnavailable(ChessSyncUnavailableEvent event) {
+        try {
+            long openCount = countOpenDisputes(event.tournamentId());
+            DashboardEvent payload = new DashboardEvent(
+                    "CHESS_SYNC_UNAVAILABLE",
+                    event.tournamentId(),
+                    event.matchId(),
+                    null,
+                    openCount,
+                    Instant.now(clock));
+            messagingTemplate.convertAndSend("/topic/tournaments/" + event.tournamentId() + "/dashboard", payload);
+        } catch (RuntimeException ex) {
+            LOG.warn("Failed to broadcast CHESS_SYNC_UNAVAILABLE for match {}", event.matchId(), ex);
+        }
+    }
+
+    private long countOpenDisputes(UUID tournamentId) {
+        List<UUID> matchIds = matchQueryService.findMatchesByTournamentId(tournamentId).stream()
+                .map(MatchView::id)
+                .toList();
+        return matchIds.isEmpty() ? 0 : disputeRepository.countByMatchIdInAndStatus(matchIds, DisputeStatus.OPEN);
     }
 }

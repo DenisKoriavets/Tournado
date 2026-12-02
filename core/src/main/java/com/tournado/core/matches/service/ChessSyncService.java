@@ -35,6 +35,7 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -58,6 +59,7 @@ public class ChessSyncService {
     private final TeamQueryService teamQueryService;
     private final TournamentQueryService tournamentQueryService;
     private final TournamentParticipantsQueryService tournamentParticipantsQueryService;
+    private final ApplicationEventPublisher eventPublisher;
     private final TransactionOperations writeTransaction;
     private final Clock clock;
 
@@ -78,12 +80,37 @@ public class ChessSyncService {
                 teamQueryService,
                 tournamentQueryService,
                 tournamentParticipantsQueryService,
+                event -> {
+                },
                 TransactionOperations.withoutTransaction(),
                 clock
         );
     }
 
-    @Autowired
+    public ChessSyncService(
+            MatchRepository matchRepository,
+            ChessImportLogRepository chessImportLogRepository,
+            MatchResultService matchResultService,
+            ChessGameSyncClient chessGameSyncClient,
+            TeamQueryService teamQueryService,
+            TournamentQueryService tournamentQueryService,
+            TournamentParticipantsQueryService tournamentParticipantsQueryService,
+            ApplicationEventPublisher eventPublisher,
+            Clock clock) {
+        this(
+                matchRepository,
+                chessImportLogRepository,
+                matchResultService,
+                chessGameSyncClient,
+                teamQueryService,
+                tournamentQueryService,
+                tournamentParticipantsQueryService,
+                eventPublisher,
+                TransactionOperations.withoutTransaction(),
+                clock
+        );
+    }
+
     public ChessSyncService(
             MatchRepository matchRepository,
             ChessImportLogRepository chessImportLogRepository,
@@ -102,6 +129,34 @@ public class ChessSyncService {
                 teamQueryService,
                 tournamentQueryService,
                 tournamentParticipantsQueryService,
+                event -> {
+                },
+                buildRequiresNewTemplate(transactionManager),
+                clock
+        );
+    }
+
+    @Autowired
+    public ChessSyncService(
+            MatchRepository matchRepository,
+            ChessImportLogRepository chessImportLogRepository,
+            MatchResultService matchResultService,
+            ChessGameSyncClient chessGameSyncClient,
+            TeamQueryService teamQueryService,
+            TournamentQueryService tournamentQueryService,
+            TournamentParticipantsQueryService tournamentParticipantsQueryService,
+            ApplicationEventPublisher eventPublisher,
+            PlatformTransactionManager transactionManager,
+            Clock clock) {
+        this(
+                matchRepository,
+                chessImportLogRepository,
+                matchResultService,
+                chessGameSyncClient,
+                teamQueryService,
+                tournamentQueryService,
+                tournamentParticipantsQueryService,
+                eventPublisher,
                 buildRequiresNewTemplate(transactionManager),
                 clock
         );
@@ -115,6 +170,7 @@ public class ChessSyncService {
             TeamQueryService teamQueryService,
             TournamentQueryService tournamentQueryService,
             TournamentParticipantsQueryService tournamentParticipantsQueryService,
+            ApplicationEventPublisher eventPublisher,
             TransactionOperations writeTransaction,
             Clock clock) {
         this.matchRepository = matchRepository;
@@ -124,6 +180,7 @@ public class ChessSyncService {
         this.teamQueryService = teamQueryService;
         this.tournamentQueryService = tournamentQueryService;
         this.tournamentParticipantsQueryService = tournamentParticipantsQueryService;
+        this.eventPublisher = eventPublisher;
         this.writeTransaction = writeTransaction;
         this.clock = clock;
     }
@@ -200,10 +257,11 @@ public class ChessSyncService {
                 if (throwOnUnavailable) {
                     throw new ChessApiUnavailableException();
                 }
+                eventPublisher.publishEvent(new ChessSyncUnavailableEvent(match.getTournamentId(), match.getId()));
                 yield new ChessSyncResponse(null, null, null, null, "UNAVAILABLE");
             }
             case NOT_FOUND -> new ChessSyncResponse(null, null, null, null, "PENDING_RESULT");
-            case DRAW -> handleDrawOutcome(match.getId(), outcome, autoDisputeOnDraw);
+            case DRAW -> handleDrawOutcome(match.getId(), teamsById, outcome, autoDisputeOnDraw);
             case FINISHED_WIN -> completeImportedWin(match.getId(), team1ChessUser, team2ChessUser, outcome);
         };
     }
@@ -219,7 +277,11 @@ public class ChessSyncService {
                 log.getExternalGameUrl(), log.getWhiteScore(), log.getBlackScore(), match.getWinnerTeamId(), "IMPORTED");
     }
 
-    private ChessSyncResponse handleDrawOutcome(UUID matchId, ChessSyncOutcome outcome, boolean autoDisputeOnDraw) {
+    private ChessSyncResponse handleDrawOutcome(
+            UUID matchId,
+            Map<UUID, TeamView> teamsById,
+            ChessSyncOutcome outcome,
+            boolean autoDisputeOnDraw) {
         if (!autoDisputeOnDraw) {
             return new ChessSyncResponse(
                     outcome.externalGameUrl(), outcome.whiteScore(), outcome.blackScore(), null, "DRAW");
@@ -237,6 +299,17 @@ public class ChessSyncService {
             }
             saveImportLog(matchId, outcome);
             matchResultService.markDisputed(matchId);
+            UUID initiatorTeamId = lockedMatch.getTeam1Id();
+            TeamView initiatorTeam = findTeam(teamsById, initiatorTeamId);
+            if (initiatorTeam != null && initiatorTeam.captainId() != null) {
+                eventPublisher.publishEvent(new ChessDrawDetectedEvent(
+                        matchId,
+                        lockedMatch.getTournamentId(),
+                        initiatorTeamId,
+                        initiatorTeam.captainId(),
+                        outcome.externalGameUrl()
+                ));
+            }
             return new ChessSyncResponse(
                     outcome.externalGameUrl(), outcome.whiteScore(), outcome.blackScore(), null, "DRAW");
         });
