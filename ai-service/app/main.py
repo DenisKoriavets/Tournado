@@ -22,7 +22,12 @@ _ROSTER_ADAPTER = TypeAdapter(list[RosterEntry | str])
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings = get_settings()
+    build_provider(settings)  # fail fast on an unsupported AI_PROVIDER instead of answering with fake data
     LOG.info("AI provider: %s (groq key configured: %s)", settings.provider, bool(settings.groq_api_key))
+    if settings.provider == "groq" and not settings.groq_api_key:
+        LOG.error("GROQ_API_KEY is not set - every dispute will be UNRECOGNIZED and must be arbitrated manually")
+    if settings.provider == "mock":
+        LOG.warning("AI_PROVIDER=mock - answers are FAKE and do not read the screenshot (tests/offline only)")
     if not settings.api_token:
         LOG.warning("AI_SERVICE_API_TOKEN is not set - the analyze endpoint is NOT protected")
     yield

@@ -1,7 +1,7 @@
 """Vision providers behind a common adapter (ADR-0006).
 
-* ``mock``  - deterministic answers, no network, no key (local dev / tests / walking skeleton).
-* ``groq``  - Groq OpenAI-compatible chat completions with a vision model.
+* ``groq``  - Groq OpenAI-compatible chat completions with a vision model (default, production).
+* ``mock``  - deterministic answers, no network, no key; opt-in for automated tests and offline work only.
 
 A provider returns a validated :class:`ScoreboardExtraction` or raises :class:`ProviderError`.
 """
@@ -16,7 +16,7 @@ from typing import Protocol
 import httpx
 from pydantic import ValidationError
 
-from app.config import Settings
+from app.config import SUPPORTED_PROVIDERS, Settings
 from app.schemas import RosterEntry, ScoreboardExtraction, ScoreboardSide
 from app.services.prompt import build_scoreboard_prompt
 
@@ -176,6 +176,7 @@ def _retry_delay(response: httpx.Response) -> float:
 def build_provider(settings: Settings) -> VisionProvider:
     if settings.provider == "groq":
         return GroqVisionProvider(settings)
-    if settings.provider != "mock":
-        LOG.warning("Unknown AI_PROVIDER '%s', falling back to mock", settings.provider)
-    return MockVisionProvider()
+    if settings.provider == "mock":
+        return MockVisionProvider()
+    # Never fall back to fake answers silently: a typo in AI_PROVIDER must not turn real arbitration into a mock.
+    raise ValueError(f"Unsupported AI_PROVIDER '{settings.provider}', expected one of {SUPPORTED_PROVIDERS}")
