@@ -21,6 +21,7 @@ docker compose up --build
 * **Клієнтський веб-інтерфейс:** [http://localhost:3000](http://localhost:3000)  
   *Каталог турнірів із пошуком, фільтрацією за дисциплінами, блоком «Найближчий старт», 2-кроковим майстром створення турніру та боковою панеллю деталей (огляд, сітка, учасники, розклад, спори).*
   *За замовчуванням база порожня. Демо-турніри та QA-фікстури Match Room і спорів вмикаються явно: `FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/demo` у `.env` (на чисту базу; у продакшені не вмикати).*
+  *Набір даних для фінального захисту (5 турнірів, 11 команд, наскрізний сюжет): `FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/presentation`. Сценарій демо та план виступу: [`docs/final-presentation.md`](docs/final-presentation.md).*
 * **Сервісний ендпоінт ядра (Core API Health):** [http://localhost:8080/api/health](http://localhost:8080/api/health)  
   *Очікувана відповідь `200 OK`:*
   ```json
