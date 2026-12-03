@@ -256,6 +256,10 @@ CREATE TABLE matches (
     team2_ready BOOLEAN NOT NULL DEFAULT FALSE,
     current_ban_turn_team_id UUID NULL REFERENCES teams(id) ON DELETE RESTRICT,
     decided_map VARCHAR(64) NULL,
+    -- V9__add_match_final_score.sql (US-21: final score shown on the public bracket;
+    -- set on confirmed captain scores, dispute rulings and Chess.com imports as 1:0; NULL otherwise)
+    team1_score INTEGER NULL CHECK (team1_score IS NULL OR team1_score >= 0),
+    team2_score INTEGER NULL CHECK (team2_score IS NULL OR team2_score >= 0),
     
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,

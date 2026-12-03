@@ -45,6 +45,25 @@ export interface MatchRoom {
   ownResultReported?: boolean
 }
 
+// US-29: POST /api/v1/matches/{id}/chess/sync response (api-contracts.md §7.2)
+export interface ChessSyncResult {
+  externalGameUrl: string | null
+  whiteScore: number | null
+  blackScore: number | null
+  winnerTeamId: string | null
+  status: 'IMPORTED' | 'PENDING_RESULT' | 'DRAW' | 'UNAVAILABLE'
+}
+
+// /topic/tournaments/{id}/dashboard payload (api-contracts.md §3.1)
+export interface DashboardEvent {
+  type: 'DISPUTE_OPENED' | 'DISPUTE_AI_ANALYZED' | 'DISPUTE_RESOLVED' | 'CHESS_SYNC_UNAVAILABLE'
+  tournamentId: string
+  matchId: string | null
+  disputeId: string | null
+  openDisputesCount: number
+  occurredAt: string
+}
+
 export interface ReadyState {
   isReady: boolean
 }

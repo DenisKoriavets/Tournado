@@ -310,6 +310,18 @@ public final class MatchTestResources {
         return match;
     }
 
+    public static MatchEntity buildCompletedMatchEntity(
+            int roundNumber,
+            int matchOrder,
+            UUID winnerTeamId,
+            int team1Score,
+            int team2Score) {
+        MatchEntity match = buildCompletedMatchEntity(roundNumber, matchOrder, winnerTeamId);
+        match.setTeam1Score(team1Score);
+        match.setTeam2Score(team2Score);
+        return match;
+    }
+
     public static MatchEntity buildEmptyNextRoundMatchEntity() {
         MatchEntity match = new MatchEntity();
         match.setId(NEXT_MATCH_ID);

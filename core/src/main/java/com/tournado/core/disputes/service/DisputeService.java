@@ -260,7 +260,7 @@ public class DisputeService {
         dispute.setResolutionNotes(request.resolutionNotes() == null ? null : request.resolutionNotes().strip());
         disputeRepository.save(dispute);
 
-        MatchView completed = matchOutcomeService.completeMatch(match.id(), winnerTeamId);
+        MatchView completed = matchOutcomeService.completeMatch(match.id(), winnerTeamId, team1Score, team2Score);
         eventPublisher.publishEvent(new DisputeLifecycleEvent(
                 DisputeLifecycleEvent.Type.DISPUTE_RESOLVED, disputeId, match.tournamentId(), match.id()));
 

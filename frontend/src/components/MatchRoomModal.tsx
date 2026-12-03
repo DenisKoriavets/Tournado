@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { banMatchMap, getMatchRoom, markMatchReady } from '../api/matches'
+import { banMatchMap, getMatchRoom, markMatchReady, syncChessMatch } from '../api/matches'
 import { ApiError } from '../api/http'
+import { useRealtimeTopic } from '../api/realtime'
 import { getTeamById } from '../api/teams'
 import { useAuth } from '../context/AuthContext'
 import type { MatchRoom } from '../types/matches'
@@ -37,7 +38,50 @@ const STATUS_LABELS: Record<MatchRoom['status'], string> = {
   DISPUTED: 'Спір'
 }
 
-const REFRESH_INTERVAL_MS = 4000
+// Live updates arrive over STOMP; polling is only a safety net for a dropped connection.
+const REFRESH_INTERVAL_MS = 10000
+
+const CHESS_SYNC_MESSAGES: Record<string, string> = {
+  PENDING_RESULT: 'Партію ще не знайдено в архіві Chess.com. Система перевірятиме її автоматично.',
+  DRAW: 'Партія завершилась нічиєю. Організатор турніру визначить подальші дії.',
+  UNAVAILABLE: 'Архів Chess.com зараз недоступний. Спробуйте пізніше.'
+}
+
+/** Seconds left until an ISO deadline, ticking once per second; null when there is no deadline. */
+function useSecondsLeft(deadline: string | null): number | null {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!deadline) return
+    const interval = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(interval)
+  }, [deadline])
+  if (!deadline) return null
+  return Math.max(0, Math.ceil((new Date(deadline).getTime() - now) / 1000))
+}
+
+function formatCountdown(seconds: number): string {
+  const m = Math.floor(seconds / 60)
+  const s = seconds % 60
+  return `${m}:${s.toString().padStart(2, '0')}`
+}
+
+const Countdown: React.FC<{ deadline: string | null; label: string }> = ({ deadline, label }) => {
+  const seconds = useSecondsLeft(deadline)
+  if (seconds === null) return null
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-mono font-bold ${
+        seconds <= 10
+          ? 'bg-rose-500/10 border-rose-500/40 text-rose-300'
+          : 'bg-[#121620] border-[#263147] text-slate-200'
+      }`}
+      aria-label={`${label}: ${formatCountdown(seconds)}`}
+    >
+      <ClockIcon className="w-3.5 h-3.5" />
+      {formatCountdown(seconds)}
+    </span>
+  )
+}
 
 interface RoomBundle {
   room: MatchRoom
@@ -72,6 +116,8 @@ const MatchRoomContent: React.FC<{ matchId: string; onClose: () => void }> = ({ 
   const [copiedField, setCopiedField] = useState<string | null>(null)
   const [isDisputeDialogOpen, setIsDisputeDialogOpen] = useState(false)
   const [disputeOpenedNotice, setDisputeOpenedNotice] = useState(false)
+  const [isSyncingChess, setIsSyncingChess] = useState(false)
+  const [chessSyncMessage, setChessSyncMessage] = useState<string | null>(null)
   const hasRoomRef = useRef(false)
 
   const applyBundle = useCallback((bundle: RoomBundle) => {
@@ -111,13 +157,20 @@ const MatchRoomContent: React.FC<{ matchId: string; onClose: () => void }> = ({ 
     }
   }, [matchId, applyBundle, applyLoadError])
 
+  // Capture phase + stopPropagation: Escape closes only the room, not the tournament drawer under it.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      onClose()
     }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    window.addEventListener('keydown', handleKeyDown, true)
+    return () => window.removeEventListener('keydown', handleKeyDown, true)
   }, [onClose])
+
+  // US-23 / US-25: the opponent's ready click and bans appear without reloading. Subscribed only once
+  // the room loaded, i.e. the viewer is a participant or the organizer (the broker rejects others).
+  useRealtimeTopic(room ? `/topic/matches/${matchId}/room` : null, () => void loadRoom())
 
   // Initial load + polling. State is only set after an await (react-hooks/set-state-in-effect),
   // and isLoading starts as true, so nothing is set synchronously in the effect body.
@@ -168,6 +221,25 @@ const MatchRoomContent: React.FC<{ matchId: string; onClose: () => void }> = ({ 
       }
     } finally {
       setBanningMap(null)
+    }
+  }
+
+  const handleChessSync = async () => {
+    setActionError(null)
+    setChessSyncMessage(null)
+    setIsSyncingChess(true)
+    try {
+      const result = await syncChessMatch(matchId)
+      if (result.status === 'IMPORTED') {
+        await loadRoom()
+      } else {
+        setChessSyncMessage(CHESS_SYNC_MESSAGES[result.status] ?? null)
+        if (result.status === 'DRAW') await loadRoom()
+      }
+    } catch (err: unknown) {
+      if (err instanceof ApiError) setActionError(err.problem)
+    } finally {
+      setIsSyncingChess(false)
     }
   }
 
@@ -253,7 +325,9 @@ const MatchRoomContent: React.FC<{ matchId: string; onClose: () => void }> = ({ 
 
           <div className="flex items-center gap-2 shrink-0">
             <span className="px-3 py-1 rounded-full border border-orange-500/30 bg-orange-500/10 text-orange-400 text-[11px] font-mono font-bold">
-              {STATUS_LABELS[room.status]}
+              {room.discipline === 'CHESS' && room.status === 'IN_PROGRESS'
+                ? 'Очікується результат'
+                : STATUS_LABELS[room.status]}
             </span>
             <button
               type="button"
@@ -292,9 +366,11 @@ const MatchRoomContent: React.FC<{ matchId: string; onClose: () => void }> = ({ 
 
           {(room.status === 'PENDING' || room.status === 'READY_CHECK') && (
             <div className="p-4 rounded-xl bg-[#0B0E14] border border-[#1E2536] flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <ClockIcon className="w-4 h-4 text-orange-400" />
-                <span>Ready Check: обидва капітани мають підтвердити готовність</span>
+              <div className="flex items-center gap-2 text-xs text-slate-400 flex-wrap">
+                <Countdown deadline={room.readyDeadlineAt} label="До кінця Ready Check" />
+                <span>
+                  Обидва капітани мають підтвердити готовність. Хто не встигне, отримає технічну поразку.
+                </span>
               </div>
               {canMarkReady ? (
                 <button
@@ -322,8 +398,11 @@ const MatchRoomContent: React.FC<{ matchId: string; onClose: () => void }> = ({ 
                   <span>Map Veto</span>
                 </h3>
                 {room.status === 'PICK_BAN' && (
-                  <span className="text-xs font-mono text-orange-400">
-                    Черга банити: {teamNameById(room.currentBanTurnTeamId) ?? '—'}
+                  <span className="flex items-center gap-2 text-xs font-mono text-orange-400">
+                    <span>
+                      {isMyBanTurn ? 'Ваш хід' : `Хід: ${teamNameById(room.currentBanTurnTeamId) ?? '—'}`}
+                    </span>
+                    <Countdown deadline={room.banDeadlineAt} label="До кінця ходу" />
                   </span>
                 )}
               </div>
@@ -466,7 +545,33 @@ const MatchRoomContent: React.FC<{ matchId: string; onClose: () => void }> = ({ 
           )}
 
           {room.status === 'IN_PROGRESS' && room.discipline === 'CHESS' && (
-            <p className="text-xs text-slate-500">Для шахових матчів рахунок вручну не вводиться.</p>
+            <div className="p-4 rounded-xl bg-[#0B0E14] border border-[#1E2536] space-y-3">
+              <p className="text-xs text-slate-400">
+                Результат імпортується автоматично з публічного архіву Chess.com за нікнеймами з
+                профілів гравців, вводити рахунок не потрібно. Після партії можна перевірити одразу.
+              </p>
+              {chessSyncMessage && (
+                <p role="status" className="text-xs text-amber-300">
+                  {chessSyncMessage}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={handleChessSync}
+                disabled={isSyncingChess}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold transition cursor-pointer"
+              >
+                {isSyncingChess ? 'Перевіряємо архів...' : 'Перевірити результат зараз'}
+              </button>
+            </div>
+          )}
+
+          {(room.status === 'COMPLETED' || room.status === 'FORFEIT') && (
+            <div role="status" className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200">
+              {room.status === 'FORFEIT'
+                ? 'Матч закрито технічною поразкою.'
+                : 'Матч завершено. Рахунок і переможця видно в турнірній сітці.'}
+            </div>
           )}
         </div>
       </div>

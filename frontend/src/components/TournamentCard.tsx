@@ -78,13 +78,11 @@ export const TournamentCard: React.FC<TournamentCardProps> = ({
         }
       }}
     >
-      {/* Top Discipline Accent Line */}
       <div
         className={`absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r ${discMeta.theme.topStripClass} opacity-45 group-hover:opacity-100 transition-opacity duration-300`}
       />
 
       <div>
-        {/* Top Badges */}
         <div className="flex items-center justify-between gap-2 mb-3.5">
           <div className="flex items-center gap-2">
             <span
@@ -109,7 +107,6 @@ export const TournamentCard: React.FC<TournamentCardProps> = ({
           </span>
         </div>
 
-        {/* Tournament Name & Description */}
         <h3 className="text-base font-bold text-white group-hover:text-orange-400 transition-colors line-clamp-1">
           {tournament.name}
         </h3>
@@ -121,7 +118,6 @@ export const TournamentCard: React.FC<TournamentCardProps> = ({
           <p className="text-xs text-slate-600 italic mt-1.5 min-h-[2.4rem]">Опис відсутній</p>
         )}
 
-        {/* Slots & Progress */}
         <div className="mt-4 p-3 bg-[#0B0E14]/80 rounded-xl border border-[#1E2536]/80">
           <div className="flex items-center justify-between text-xs mb-1.5">
             <span className="text-slate-400 flex items-center gap-1.5">
@@ -140,7 +136,6 @@ export const TournamentCard: React.FC<TournamentCardProps> = ({
           </div>
         </div>
 
-        {/* Schedule preview */}
         <div className="mt-3.5 space-y-1.5 text-xs text-slate-400">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-slate-500">
@@ -164,7 +159,6 @@ export const TournamentCard: React.FC<TournamentCardProps> = ({
         </div>
       </div>
 
-      {/* Footer link hint */}
       <div className="mt-4 pt-3 border-t border-[#1E2536] flex items-center justify-between text-xs">
         <span className="font-mono text-[11px] text-slate-400 bg-[#0B0E14] px-2 py-0.5 rounded-md border border-[#1E2536]">
           {relativeStart}

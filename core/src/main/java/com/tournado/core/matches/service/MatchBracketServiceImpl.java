@@ -151,7 +151,9 @@ public class MatchBracketServiceImpl implements MatchBracketService {
                 entity.getTeam2Id(),
                 entity.getWinnerTeamId(),
                 entity.getStatus(),
-                entity.isBye()
+                entity.isBye(),
+                entity.getTeam1Score(),
+                entity.getTeam2Score()
         );
     }
 

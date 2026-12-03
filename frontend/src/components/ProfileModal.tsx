@@ -115,7 +115,6 @@ const ProfileModalContent: React.FC<ProfileModalContentProps> = ({
       aria-labelledby="profile-modal-title"
     >
       <div className="relative w-full max-w-lg bg-[#121620] border border-[#1E2536] rounded-2xl shadow-2xl overflow-hidden animate-scaleIn">
-        {/* Header */}
         <div className="px-6 py-5 border-b border-[#1E2536] flex items-center justify-between bg-[#0E121A]">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-orange-500/10 border border-orange-500/30 text-orange-400">
@@ -142,7 +141,6 @@ const ProfileModalContent: React.FC<ProfileModalContentProps> = ({
         </div>
 
         <div className="p-6 space-y-5">
-          {/* Account Summary */}
           <div className="p-4 rounded-xl bg-[#0B0E14] border border-[#1E2536] flex items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-sm font-bold text-white truncate">{user.displayName}</div>
@@ -180,7 +178,6 @@ const ProfileModalContent: React.FC<ProfileModalContentProps> = ({
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Steam ID */}
             <div>
               <label
                 htmlFor="profile-steam-id"
@@ -212,7 +209,6 @@ const ProfileModalContent: React.FC<ProfileModalContentProps> = ({
               )}
             </div>
 
-            {/* Supercell Player Tag */}
             <div>
               <label
                 htmlFor="profile-supercell-tag"
@@ -244,7 +240,6 @@ const ProfileModalContent: React.FC<ProfileModalContentProps> = ({
               )}
             </div>
 
-            {/* Chess.com Username */}
             <div>
               <label
                 htmlFor="profile-chess-username"

@@ -66,6 +66,12 @@ public class MatchEntity {
     @Column(name = "decided_map", length = 64)
     private String decidedMap;
 
+    @Column(name = "team1_score")
+    private Integer team1Score;
+
+    @Column(name = "team2_score")
+    private Integer team2Score;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -77,6 +83,22 @@ public class MatchEntity {
     private Long version = 0L;
 
     public MatchEntity() {
+    }
+
+    public Integer getTeam1Score() {
+        return team1Score;
+    }
+
+    public void setTeam1Score(Integer team1Score) {
+        this.team1Score = team1Score;
+    }
+
+    public Integer getTeam2Score() {
+        return team2Score;
+    }
+
+    public void setTeam2Score(Integer team2Score) {
+        this.team2Score = team2Score;
     }
 
     @PrePersist

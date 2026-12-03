@@ -349,7 +349,8 @@ public class ChessSyncService {
             }
 
             saveImportLog(matchId, outcome);
-            matchResultService.completeMatch(matchId, winnerTeamId);
+            boolean team1Won = winnerTeamId.equals(lockedMatch.getTeam1Id());
+            matchResultService.completeMatch(matchId, winnerTeamId, team1Won ? 1 : 0, team1Won ? 0 : 1);
 
             return new ChessSyncResponse(
                     outcome.externalGameUrl(), outcome.whiteScore(), outcome.blackScore(), winnerTeamId, "IMPORTED");

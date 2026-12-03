@@ -136,7 +136,7 @@ describe('MatchRoomModal component', () => {
     renderModal('match-1')
 
     await waitFor(() => {
-      expect(screen.getByText('Черга банити: Navi Junior KMA')).toBeInTheDocument()
+      expect(screen.getByText('Ваш хід')).toBeInTheDocument()
     })
 
     fireEvent.click(screen.getAllByRole('button', { name: /викреслити/i })[0])
@@ -206,7 +206,7 @@ describe('MatchRoomModal component', () => {
 
     renderModal('match-1')
 
-    expect(await screen.findByText('Для шахових матчів рахунок вручну не вводиться.')).toBeInTheDocument()
+    expect(await screen.findByText(/вводити рахунок не потрібно/)).toBeInTheDocument()
     expect(screen.queryByRole('form', { name: 'Внесення рахунку матчу' })).not.toBeInTheDocument()
   })
 

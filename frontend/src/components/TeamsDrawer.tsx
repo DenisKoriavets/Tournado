@@ -228,7 +228,6 @@ const TeamsDrawerContent: React.FC<Omit<TeamsDrawerProps, 'isOpen'>> = ({
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
         <div className="w-screen max-w-2xl bg-[#121620] border-l border-[#1E2536] shadow-2xl flex flex-col justify-between animate-slideInRight">
-          {/* Header */}
           <div className="p-6 border-b border-[#1E2536] bg-[#0E121A] flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-orange-500/10 border border-orange-500/30 text-orange-400">
@@ -269,7 +268,6 @@ const TeamsDrawerContent: React.FC<Omit<TeamsDrawerProps, 'isOpen'>> = ({
             </div>
           </div>
 
-          {/* Body */}
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
             {!user ? (
               <div className="p-6 rounded-2xl bg-[#0B0E14] border border-[#1E2536] text-center space-y-4">
@@ -290,7 +288,6 @@ const TeamsDrawerContent: React.FC<Omit<TeamsDrawerProps, 'isOpen'>> = ({
               </div>
             ) : (
               <>
-                {/* Create Team Form */}
                 {showCreateForm && (
                   <form
                     onSubmit={handleCreateTeam}
@@ -421,7 +418,6 @@ const TeamsDrawerContent: React.FC<Omit<TeamsDrawerProps, 'isOpen'>> = ({
                   </div>
                 ) : (
                   <div className="space-y-6">
-                    {/* Teams Selector Grid */}
                     <div>
                       <h3 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-2.5">
                         Ваші команди ({teams.length})
@@ -468,7 +464,6 @@ const TeamsDrawerContent: React.FC<Omit<TeamsDrawerProps, 'isOpen'>> = ({
                       </div>
                     </div>
 
-                    {/* Selected Team Details */}
                     {isLoadingDetails ? (
                       <div className="h-48 rounded-2xl bg-[#0B0E14] border border-[#1E2536] animate-pulse" />
                     ) : (
@@ -504,7 +499,6 @@ const TeamsDrawerContent: React.FC<Omit<TeamsDrawerProps, 'isOpen'>> = ({
                             </span>
                           </div>
 
-                          {/* Visual Roster Fullness Indicator */}
                           <div className="p-3.5 rounded-xl bg-[#121620] border border-[#1E2536] space-y-2">
                             <div className="flex items-center justify-between text-xs">
                               <span className="text-slate-400">Заповненість ростеру</span>
@@ -522,7 +516,6 @@ const TeamsDrawerContent: React.FC<Omit<TeamsDrawerProps, 'isOpen'>> = ({
                             </div>
                           </div>
 
-                          {/* Roster Members */}
                           <div>
                             <h4 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-2">
                               Учасники команди

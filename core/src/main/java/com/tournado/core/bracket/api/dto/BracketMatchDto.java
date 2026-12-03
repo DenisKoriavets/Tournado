@@ -11,6 +11,8 @@ public record BracketMatchDto(
         BracketTeamDto team1,
         BracketTeamDto team2,
         UUID winnerTeamId,
-        boolean isBye
+        boolean isBye,
+        Integer team1Score,
+        Integer team2Score
 ) {
 }

@@ -15,7 +15,6 @@ import {
   ChevronRightIcon,
   ClockIcon,
   CloseIcon,
-  GamepadIcon,
   LogInIcon,
   LogOutIcon,
   PlusIcon,
@@ -38,18 +37,6 @@ function readJoinTokenFromPath(): string | null {
   const match = window.location.pathname.match(/^\/join\/([^/]+)\/?$/)
   return match ? decodeURIComponent(match[1]) : null
 }
-
-// Deterministic Match Room fixtures from V4__seed_match_room_qa_data.sql, used for manual QA
-// of Ready Check / Map Veto (US-22, US-23, US-25, US-26) ahead of bracket generation (US-18..21).
-// Each score/dispute rehearsal consumes a semi-final: reset the DB with `docker compose down -v`.
-const QA_MATCH_OPTIONS: { label: string; matchId: string }[] = [
-  { label: 'CS2 — Map Veto', matchId: '22222222-0005-4000-8000-000000000001' },
-  { label: 'Brawl Stars — Map Veto', matchId: '22222222-0005-4000-8000-000000000002' },
-  { label: 'Chess.com — авто-пропуск', matchId: '22222222-0005-4000-8000-000000000003' },
-  // V6__seed_dispute_qa_data.sql: semi-finals already IN_PROGRESS — score entry and disputes (US-27, US-30)
-  { label: 'Dispute QA — півфінал 1 (рахунок/спір)', matchId: '33333333-0005-4000-8000-000000000001' },
-  { label: 'Dispute QA — півфінал 2 (рахунок/спір)', matchId: '33333333-0005-4000-8000-000000000002' }
-]
 
 type TournamentLookup = { kind: 'found'; tournament: Tournament } | { kind: 'notFound' } | { kind: 'error' }
 
@@ -94,7 +81,6 @@ function AppShell() {
   // US-05: an invite opened before login is restored after the login redirect lands on "/".
   const [joinToken, setJoinToken] = useState<string | null>(() => readJoinTokenFromPath() ?? readPendingInvite())
   const [viewingMatchId, setViewingMatchId] = useState<string | null>(null)
-  const [isMatchMenuOpen, setIsMatchMenuOpen] = useState<boolean>(false)
 
   const [selectedTournament, setSelectedTournament] = useState<Tournament | null>(null)
   const [tournamentNotFound, setTournamentNotFound] = useState(false)
@@ -110,7 +96,6 @@ function AppShell() {
     setTimeout(() => setNotification(null), 6000)
   }, [])
 
-  // Load tournaments from real PostgreSQL database
   const loadTournaments = useCallback(async () => {
     setIsLoading(true)
     setApiWarning(null)
@@ -252,13 +237,12 @@ function AppShell() {
     setIsTeamsOpen(true)
   }
 
-  const handleOpenQaMatch = (matchId: string) => {
+  const handleOpenMatch = (matchId: string) => {
     if (!user) {
       openAuthModal('Увійдіть, щоб переглянути Match Room.')
       return
     }
     setViewingMatchId(matchId)
-    setIsMatchMenuOpen(false)
   }
 
   const handleCloseJoinInvite = () => {
@@ -279,7 +263,7 @@ function AppShell() {
   const handleTournamentCreated = (newTournament: Tournament) => {
     setTournaments((prev) => [newTournament, ...prev])
     setSelectedTournament(newTournament)
-    showToast(`Турнір «${newTournament.name}» успішно створено та збережено в базі даних!`)
+    showToast(`Турнір «${newTournament.name}» створено. Поділіться публічним посиланням з капітанами команд.`)
   }
 
   const handleFormUnauthorized = async () => {
@@ -297,14 +281,13 @@ function AppShell() {
 
   const nextTournament = useMemo(() => {
     const activeOrUpcoming = tournaments
-      .filter((t) => t.status !== 'COMPLETED')
+      .filter((t) => t.status !== 'COMPLETED' && t.status !== 'IN_PROGRESS')
       .sort((a, b) => new Date(a.startTimeAt).getTime() - new Date(b.startTimeAt).getTime())
     return activeOrUpcoming[0] ?? null
   }, [tournaments])
 
   return (
     <div className="relative min-h-screen bg-[#0B0E14] text-slate-100 flex flex-col justify-between selection:bg-orange-500 selection:text-white overflow-x-clip">
-      {/* Subtle Ambient Broadcast Backdrop */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-[420px] arena-grid-bg opacity-70"
@@ -314,10 +297,8 @@ function AppShell() {
         className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(ellipse_at_top,rgba(249,115,22,0.12),transparent_60%)]"
       />
 
-      {/* Top Navigation Bar */}
       <header className="sticky top-0 z-40 bg-[#0E121A]/90 backdrop-blur-md border-b border-[#1E2536]">
         <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Brand Logo & Navigation */}
           <div className="flex items-center gap-4 sm:gap-6 min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
               <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-orange-500 flex items-center justify-center text-white shadow-lg shadow-orange-500/25">
@@ -333,7 +314,6 @@ function AppShell() {
               </div>
             </div>
 
-            {/* Navigation links */}
             <nav className="hidden md:flex items-center gap-1 text-xs font-semibold">
               <a
                 href="#tournaments"
@@ -349,46 +329,9 @@ function AppShell() {
                 <UsersIcon className="w-3.5 h-3.5 text-orange-400" />
                 <span>Мої команди</span>
               </button>
-              <div className="hidden lg:block relative">
-                <button
-                  type="button"
-                  onClick={() => setIsMatchMenuOpen((prev) => !prev)}
-                  className="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-[#181F2E] transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  <GamepadIcon className="w-3.5 h-3.5 text-orange-400" />
-                  <span>Матчі</span>
-                  <span className="text-[9px] font-mono bg-slate-800 text-slate-400 px-1.5 py-0.2 rounded">
-                    QA
-                  </span>
-                </button>
-                {isMatchMenuOpen && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setIsMatchMenuOpen(false)} />
-                    <div className="absolute z-50 top-full left-0 mt-1 w-56 rounded-xl bg-[#121620] border border-[#1E2536] shadow-2xl overflow-hidden animate-fadeIn">
-                      <div className="px-3 py-2 text-[10px] font-mono uppercase tracking-wider text-slate-500 border-b border-[#1E2536]">
-                        Швидкий перегляд Match Room
-                      </div>
-                      {QA_MATCH_OPTIONS.map((option) => (
-                        <button
-                          key={option.matchId}
-                          type="button"
-                          onClick={() => handleOpenQaMatch(option.matchId)}
-                          className="w-full text-left px-3 py-2 text-xs text-slate-200 hover:bg-[#181F2E] hover:text-orange-400 transition cursor-pointer"
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-              <span className="hidden lg:inline-block px-3 py-1.5 text-slate-500 cursor-not-allowed">
-                Рейтинги
-              </span>
             </nav>
           </div>
 
-          {/* Header Action Buttons */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
@@ -447,9 +390,7 @@ function AppShell() {
         </div>
       </header>
 
-      {/* Main Body */}
       <main className="relative z-10 flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        {/* Steam Cancelled / Auth Error Notice Banner */}
         {authErrorNotice && (
           <div
             role="alert"
@@ -494,7 +435,6 @@ function AppShell() {
           </div>
         )}
 
-        {/* Notification Toast */}
         {notification && (
           <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center justify-between animate-fadeIn">
             <div className="flex items-center gap-3 text-xs">
@@ -514,20 +454,18 @@ function AppShell() {
           </div>
         )}
 
-        {/* Page Hero Banner */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-2">
           <div>
             <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-orange-500/10 border border-orange-500/20 text-orange-400 text-[11px] font-mono font-semibold mb-2">
               <ZapIcon className="w-3.5 h-3.5" />
-              <span>Офіційні змагання 2026</span>
+              <span>CS2 · Brawl Stars · Chess.com</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
               Кіберспортивні турніри
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl leading-relaxed">
-              Автоматизована платформа проведення змагань для Counter-Strike 2, Brawl Stars та
-              Chess.com. Створюйте сітки Single Elimination та відкривайте доступ для реєстрації
-              команд.
+              Реєстрація команд, Check-in, автоматична сітка Single Elimination, Match Room з
+              бан-картами та розгляд спорів, усе в одному місці.
             </p>
           </div>
 
@@ -571,7 +509,6 @@ function AppShell() {
           )}
         </div>
 
-        {/* Tournament Browsing Grid & Filter */}
         <section id="tournaments" className="space-y-6">
           <TournamentList
             tournaments={tournaments}
@@ -584,7 +521,6 @@ function AppShell() {
         </section>
       </main>
 
-      {/* Clean Minimalist Footer */}
       <footer className="border-t border-[#1E2536] bg-[#0E121A] py-6 text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto px-4 flex items-center justify-between">
           <div>
@@ -594,28 +530,24 @@ function AppShell() {
         </div>
       </footer>
 
-      {/* Profile Modal */}
       <ProfileModal
         isOpen={isProfileOpen}
         onClose={() => setIsProfileOpen(false)}
         onProfileUpdated={() => showToast('Ігрові ідентифікатори профілю оновлено.')}
       />
 
-      {/* Teams Slide-Over Drawer */}
       <TeamsDrawer
         isOpen={isTeamsOpen}
         onClose={() => setIsTeamsOpen(false)}
         initialTeamId={initialTeamId}
       />
 
-      {/* Join Invite Modal */}
       <JoinInviteModal
         token={joinToken}
         onClose={handleCloseJoinInvite}
         onJoined={handleJoinedTeam}
       />
 
-      {/* Creation Modal Wizard */}
       <TournamentFormModal
         isOpen={isFormOpen}
         onClose={() => setIsFormOpen(false)}
@@ -623,18 +555,16 @@ function AppShell() {
         onUnauthorized={handleFormUnauthorized}
       />
 
-      {/* Slide-over Details Drawer */}
       <TournamentDrawer
         tournament={selectedTournament}
         isOpen={Boolean(selectedTournament)}
         onClose={handleCloseTournament}
         onRegistrationsChanged={handleRegistrationsChanged}
+        onOpenMatch={handleOpenMatch}
       />
 
-      {/* Match Room Modal (Ready Check / Map Veto) */}
       <MatchRoomModal matchId={viewingMatchId} onClose={() => setViewingMatchId(null)} />
 
-      {/* Auth Modal (rendered last with z-[70] so it always layers above JoinInviteModal / Drawers) */}
       <AuthModal
         isOpen={isAuthModalOpen}
         onClose={closeAuthModal}

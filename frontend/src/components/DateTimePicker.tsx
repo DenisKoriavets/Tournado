@@ -195,7 +195,6 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
             className="w-full max-w-[340px] bg-[#121620] border border-[#263147] rounded-2xl shadow-2xl overflow-hidden animate-scaleIn"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Header */}
             <div className="px-4 py-3 bg-[#0E121A] border-b border-[#1E2536] flex items-center justify-between">
               <div className="flex items-center gap-2 min-w-0">
                 <CalendarIcon className="w-4 h-4 text-orange-400 shrink-0" />
@@ -213,7 +212,6 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
               </button>
             </div>
 
-            {/* Month Switcher */}
             <div className="p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <button
@@ -237,7 +235,6 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                 </button>
               </div>
 
-              {/* Weekday Headers */}
               <div className="grid grid-cols-7 gap-1 text-center">
                 {WEEKDAYS.map((dayName) => (
                   <div
@@ -249,7 +246,6 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                 ))}
               </div>
 
-              {/* Calendar Grid */}
               <div className="grid grid-cols-7 gap-1">
                 {Array.from({ length: firstWeekday }).map((_, idx) => (
                   <div key={`empty-${idx}`} />
@@ -277,7 +273,6 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                 })}
               </div>
 
-              {/* Time Selector */}
               <div className="pt-3 border-t border-[#1E2536] flex items-center justify-between gap-3">
                 <div className="flex items-center gap-1.5 text-xs text-slate-400 font-mono">
                   <ClockIcon className="w-3.5 h-3.5 text-orange-400" />
@@ -314,7 +309,6 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
               </div>
             </div>
 
-            {/* Footer Actions */}
             <div className="px-4 py-3 bg-[#0E121A] border-t border-[#1E2536] flex items-center justify-between gap-2">
               <button
                 type="button"

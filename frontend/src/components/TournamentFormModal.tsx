@@ -229,7 +229,6 @@ const TournamentFormContent: React.FC<Omit<TournamentFormModalProps, 'isOpen'>> 
       aria-modal="true"
     >
       <div className="relative w-full max-w-2xl bg-[#121620] border border-[#1E2536] rounded-2xl shadow-2xl overflow-hidden my-8 animate-scaleIn">
-        {/* Top Header */}
         <div className="px-6 py-5 border-b border-[#1E2536] flex items-center justify-between bg-[#0E121A]">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-orange-500/10 border border-orange-500/30 text-orange-400">
@@ -255,7 +254,6 @@ const TournamentFormContent: React.FC<Omit<TournamentFormModalProps, 'isOpen'>> 
           </button>
         </div>
 
-        {/* Wizard Step Navigation */}
         <div className="px-6 py-3 bg-[#0B0E14] border-b border-[#1E2536] flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
@@ -296,7 +294,6 @@ const TournamentFormContent: React.FC<Omit<TournamentFormModalProps, 'isOpen'>> 
           <div className="text-xs font-mono text-slate-500">Крок {step} з 2</div>
         </div>
 
-        {/* RFC 7807 Error Banner */}
         {apiError && (
           <div className="mx-6 mt-4 p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 animate-fadeIn">
             <div className="flex items-start gap-3">
@@ -328,7 +325,6 @@ const TournamentFormContent: React.FC<Omit<TournamentFormModalProps, 'isOpen'>> 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
           {step === 1 && (
             <div className="space-y-6">
-              {/* Discipline selection */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-mono uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
@@ -379,7 +375,6 @@ const TournamentFormContent: React.FC<Omit<TournamentFormModalProps, 'isOpen'>> 
                   <p className="text-xs text-rose-400 mt-1">{fieldErrors.discipline}</p>
                 )}
 
-                {/* Selected Discipline Info */}
                 {selectedDisciplineMeta && (
                   <div className="mt-3 p-3.5 rounded-xl bg-[#0B0E14] border border-[#1E2536] text-xs space-y-2">
                     <div className="flex items-center justify-between">
@@ -418,7 +413,6 @@ const TournamentFormContent: React.FC<Omit<TournamentFormModalProps, 'isOpen'>> 
                 )}
               </div>
 
-              {/* Tournament Name & Description */}
               <div className="space-y-4">
                 <div>
                   <label
@@ -486,7 +480,6 @@ const TournamentFormContent: React.FC<Omit<TournamentFormModalProps, 'isOpen'>> 
 
           {step === 2 && (
             <div className="space-y-6">
-              {/* Slot limit */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-mono uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
@@ -522,7 +515,6 @@ const TournamentFormContent: React.FC<Omit<TournamentFormModalProps, 'isOpen'>> 
                 )}
               </div>
 
-              {/* Schedule Inputs */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-mono uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
@@ -600,7 +592,6 @@ const TournamentFormContent: React.FC<Omit<TournamentFormModalProps, 'isOpen'>> 
                 )}
               </div>
 
-              {/* CS2 Server Connect (if CS2) */}
               {discipline === 'CS2' && (
                 <div className="space-y-1.5 p-4 rounded-xl bg-[#0B0E14] border border-[#1E2536]">
                   <label
@@ -624,7 +615,6 @@ const TournamentFormContent: React.FC<Omit<TournamentFormModalProps, 'isOpen'>> 
                 </div>
               )}
 
-              {/* Action Buttons */}
               <div className="pt-4 border-t border-[#1E2536] flex items-center justify-between">
                 <button
                   type="button"
