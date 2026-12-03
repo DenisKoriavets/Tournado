@@ -80,6 +80,13 @@ Expected load: a few disputes per tournament, one screenshot each.
 - **Internal auth:** single shared bearer token (`AI_SERVICE_API_TOKEN`) on `POST /api/v1/ai/analyze-dispute`; the service is not exposed publicly in production.
 - **Async in core:** `@Async @TransactionalEventListener(AFTER_COMMIT)`; result stored in `ai_analysis_results` with `FAILED` on any transport error.
 
+## Addendum (2026-12-03): real provider by default
+
+- `AI_PROVIDER` now defaults to **`groq`** in the service, `docker-compose.yml` and `.env.example`. The product never answers a dispute with invented data unless someone opts in explicitly.
+- `mock` stays only as an explicit opt-in for automated tests (`tests/conftest.py` sets it) and offline work. The service logs a warning at startup when it runs in mock mode.
+- An unknown `AI_PROVIDER` value stops the service at startup (`ValueError`) instead of silently falling back to mock.
+- A missing `GROQ_API_KEY` does not crash the service. It logs an ERROR, `GET /api/v1/ai/health` reports `providerConfigured: false`, and every dispute becomes `UNRECOGNIZED`, so the organizer arbitrates manually (NFR-19).
+
 ## Related
 
 ADR-0003, ADR-0005, ADR-0009; US-30…US-34; NFR-19, NFR-20, NFR-22; GAP-07, GAP-08, GAP-33; ASM-10, ASM-22.

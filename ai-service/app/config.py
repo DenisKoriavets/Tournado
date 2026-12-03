@@ -7,6 +7,9 @@ with ``monkeypatch.setenv`` without reloading modules.
 import os
 from dataclasses import dataclass
 
+DEFAULT_PROVIDER = "groq"
+# "mock" is for automated tests and offline development only; it never reads the screenshot.
+SUPPORTED_PROVIDERS = ("groq", "mock")
 DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b"
 DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 
@@ -32,7 +35,7 @@ def _float_env(name: str, default: float) -> float:
 
 def get_settings() -> Settings:
     return Settings(
-        provider=os.getenv("AI_PROVIDER", "mock").strip().lower() or "mock",
+        provider=os.getenv("AI_PROVIDER", DEFAULT_PROVIDER).strip().lower() or DEFAULT_PROVIDER,
         groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
         groq_model=os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL,
         groq_base_url=os.getenv("GROQ_BASE_URL", DEFAULT_GROQ_BASE_URL).rstrip("/"),

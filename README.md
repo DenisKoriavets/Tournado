@@ -33,7 +33,7 @@ docker compose up --build
   }
   ```
 * **ШІ-сервіс арбітражу спорів (AI Service Health):** [http://localhost:8000/api/v1/ai/health](http://localhost:8000/api/v1/ai/health)  
-  *Очікувана відповідь `200 OK`: `{"status":"UP","service":"tournado-ai-service","provider":"mock"}`*
+  *Очікувана відповідь `200 OK`: `{"status":"UP","service":"tournado-ai-service","provider":"groq","model":"qwen/qwen3.8-27b","providerConfigured":true,...}`. `providerConfigured: false` означає, що в `.env` немає `GROQ_API_KEY`.*
 * **Поштовий сервер для авторизації за магічним лінком (Mailpit UI):** [http://localhost:8025](http://localhost:8025)
 
 ### 3. Зупинка сервісів
@@ -124,7 +124,8 @@ npm test
   ```
 
 #### Рахунки, спори та ШІ-арбітраж (US-27, US-28, US-30..US-34)
-* **ШІ-сервіс:** у `.env` задайте `AI_PROVIDER=groq` і `GROQ_API_KEY=...` (без ключа — `AI_PROVIDER=mock`, детерміновані відповіді). Ядро звертається до нього з токеном `AI_SERVICE_API_TOKEN` (`Authorization: Bearer ...`).
+* **ШІ-сервіс:** за замовчуванням працює справжня vision-модель Groq (`AI_PROVIDER=groq`). Ключ (`GROQ_API_KEY=...`) задайте лише в локальному `.env`, у git його не комітьте. Без ключа сервіс стартує, але кожен спір позначається «Рахунок не розпізнано», і організатор вирішує його вручну. `AI_PROVIDER=mock` повертає фейкові відповіді й потрібен лише автотестам та офлайн-роботі. Ядро звертається до ШІ-сервісу з токеном `AI_SERVICE_API_TOKEN` (`Authorization: Bearer ...`).
+* **Тестові табло для спору (`ai-service/resources/demo/`):** синтетичні скріншоти CS2 «Kyiv Wolves 13:9 Dnipro Rockets» для презентаційних даних: звичайний і з незаявленим гравцем `s1mple_pro` (рингер, US-33). Генератор — `make_scoreboard.py`.
 * **QA-фікстура (`db/demo/V6__seed_dispute_qa_data.sql`, вмикається через `FLYWAY_LOCATIONS`, див. вище):** турнір `Dispute QA Arena — CS2` (`33333333-0003-4000-8000-000000000001`) із двома півфіналами в статусі `IN_PROGRESS` і порожнім фіналом. Ростери зафіксовані й збігаються з нікнеймами на `ai-service/resources/test_screenshot_1.jpg`.
   * Організатор: `dispute.organizer@test.tournado.ua`; капітани: `t.captain@…` (QA Terror Squad), `ct.captain@…` (QA Vegayta Five), `owls.captain@…`, `larks.captain@…` (домен `test.tournado.ua`). Вхід — magic link через Mailpit.
 * **Сценарій:** обидва капітани вносять різні рахунки (`POST /api/v1/matches/{id}/scores`) → капітан відкриває спір зі скріншотом (`POST /api/v1/matches/{id}/disputes`) → організатор бачить картку з підказкою ШІ (`GET /api/v1/disputes/{id}`) → затверджує її в один клік або вводить рахунок вручну (`POST /api/v1/disputes/{id}/resolve`). Контракти: [`docs/contracts/api-contracts.md`](docs/contracts/api-contracts.md) (Epic 7–8, §4).

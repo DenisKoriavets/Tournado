@@ -31,14 +31,14 @@ The course requires the project to start locally with 1-2 commands and to be dem
 | :--- | :--- | :--- | :--- |
 | `db` | `postgres` (official) | 5432 | Database, named volume for data |
 | `mail` | `axllent/mailpit` | 8025 (web UI) | Fake inbox for e-mail login links |
-| `ai-service` | build `ai-service/` | 8000 | FastAPI, `AI_PROVIDER=mock` by default |
+| `ai-service` | build `ai-service/` | 8000 | FastAPI, `AI_PROVIDER=groq` by default (real vision model; see ADR-0006 addendum 2026-12-03) |
 | `core` | build `core/` (multi-stage Maven → JRE) | 8080 | Spring Boot; Flyway migrates the DB on startup |
 | `frontend` | build `frontend/` (Vite build → Nginx) | 3000 | Serves the SPA and proxies `/api`, `/ws` to `core` |
 
 Rules:
 - **Run:** `cp .env.example .env` (once) and `docker compose up --build`. The README lists exactly these commands and how to verify: `GET http://localhost:8080/api/health`, UI at `http://localhost:3000`.
 - Services start in dependency order with health checks (`db` healthy → `core`).
-- All configuration via environment variables; `.env.example` contains safe defaults so the project starts without any secret (AI in `mock` mode, Steam login works without a key).
+- All configuration via environment variables; `.env.example` contains safe defaults so the project starts without any secret (Steam login works without a key). The AI service starts without `GROQ_API_KEY` too, but then every dispute is arbitrated manually; with the key in `.env` it uses the real Groq vision model (ADR-0006 addendum 2026-12-03).
 - **Dev mode:** a developer can stop one service and run it natively (`./mvnw spring-boot:run`, `npm run dev`, `uvicorn …`) against the other containers.
 
 ## Consequences

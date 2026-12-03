@@ -231,7 +231,8 @@ Whenever generating or refactoring Java/Spring tests, the AI assistant **MUST** 
 
 * **Framework:** Python 3.12 + FastAPI + Pydantic v2.
 * **Primary Endpoint:** `POST /api/v1/ai/analyze-dispute` (`multipart/form-data`).
-* **Mock Provider Mode:** Under local development or when `AI_PROVIDER=mock`, the service must return deterministic mock responses matching `docs/contracts/api-contracts.md` without requiring paid OpenAI/Gemini API keys.
+* **Real Provider by Default:** `AI_PROVIDER` defaults to `groq` (vision model, key in the git-ignored `.env`). Never make `mock` a default and never fall back to it silently (ADR-0006 addendum 2026-12-03).
+* **Mock Provider Mode (tests/offline only):** only when `AI_PROVIDER=mock` is set explicitly (e.g. `tests/conftest.py`), the service returns deterministic mock responses matching `docs/contracts/api-contracts.md` without network or keys.
 * **Graceful Degradation:** If image OCR fails or confidence is low, return `status: "UNRECOGNIZED"` with HTTP 200 rather than raising 500 exceptions, allowing the human organizer to arbitrate manually.
 
 ---
