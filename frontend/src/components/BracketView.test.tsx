@@ -132,34 +132,70 @@ describe('BracketView (US-21)', () => {
     expect(onOpenDispute).toHaveBeenCalledWith('d-1')
   })
 
-  it('explains that the bracket appears at the start when it is not generated yet', async () => {
-    vi.spyOn(bracketApi, 'getBracket').mockRejectedValue(
-      new ApiError({ title: 'Not found', status: 404, detail: 'Bracket not found' })
-    )
-
-    render(<BracketView {...baseProps} tournament={{ ...tournament, status: 'REGISTRATION_OPEN' }} />)
-
-    expect(await screen.findByText(/Сітка з’явиться на початку турніру/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /згенерувати сітку/i })).not.toBeInTheDocument()
-  })
-
-  it('lets the organizer generate the bracket during check-in', async () => {
-    vi.spyOn(bracketApi, 'getBracket')
-      .mockRejectedValueOnce(new ApiError({ title: 'Not found', status: 404, detail: 'Bracket not found' }))
-      .mockResolvedValue(bracket)
-    const generate = vi.spyOn(bracketApi, 'generateBracket').mockResolvedValue({
-      bracketId: 'b-1',
-      totalRounds: 2,
-      activeTeamsCount: 3,
-      byesAssignedCount: 1,
-      firstRoundMatchesCount: 2
+  describe('bracket not generated yet (US-21 Sc.3, US-18)', () => {
+    // GET /bracket answers 200 with empty rounds before generation (api-contracts.md §5.3).
+    const notGeneratedBracket = (status: Bracket['status']): Bracket => ({
+      tournamentId: 't-1',
+      status,
+      rounds: []
     })
 
-    render(<BracketView {...baseProps} isOrganizer tournament={{ ...tournament, status: 'CHECK_IN_ACTIVE' }} />)
-    fireEvent.click(await screen.findByRole('button', { name: /згенерувати сітку/i }))
+    it('shows the explanation and the generate button to the organizer during check-in', async () => {
+      vi.spyOn(bracketApi, 'getBracket').mockResolvedValue(notGeneratedBracket('CHECK_IN_ACTIVE'))
 
-    await waitFor(() => expect(generate).toHaveBeenCalledWith('t-1'))
-    expect(await screen.findByText('Фінал')).toBeInTheDocument()
+      render(<BracketView {...baseProps} isOrganizer tournament={{ ...tournament, status: 'CHECK_IN_ACTIVE' }} />)
+
+      expect(await screen.findByText(/Сітка з’явиться на початку турніру/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Закрити Check-in і згенерувати сітку' })).toBeInTheDocument()
+    })
+
+    it('shows only the explanation to a visitor who is not the organizer', async () => {
+      vi.spyOn(bracketApi, 'getBracket').mockResolvedValue(notGeneratedBracket('CHECK_IN_ACTIVE'))
+
+      render(<BracketView {...baseProps} tournament={{ ...tournament, status: 'CHECK_IN_ACTIVE' }} />)
+
+      expect(await screen.findByText(/Сітка з’явиться на початку турніру/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /згенерувати сітку/i })).not.toBeInTheDocument()
+    })
+
+    it('shows only the explanation to the organizer outside of check-in', async () => {
+      vi.spyOn(bracketApi, 'getBracket').mockResolvedValue(notGeneratedBracket('REGISTRATION_OPEN'))
+
+      render(<BracketView {...baseProps} isOrganizer tournament={{ ...tournament, status: 'REGISTRATION_OPEN' }} />)
+
+      expect(await screen.findByText(/Сітка з’явиться на початку турніру/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /згенерувати сітку/i })).not.toBeInTheDocument()
+    })
+
+    it('generates the bracket on click and shows the loaded rounds', async () => {
+      vi.spyOn(bracketApi, 'getBracket')
+        .mockResolvedValueOnce(notGeneratedBracket('CHECK_IN_ACTIVE'))
+        .mockResolvedValue(bracket)
+      const generate = vi.spyOn(bracketApi, 'generateBracket').mockResolvedValue({
+        bracketId: 'b-1',
+        totalRounds: 2,
+        activeTeamsCount: 3,
+        byesAssignedCount: 1,
+        firstRoundMatchesCount: 2
+      })
+
+      render(<BracketView {...baseProps} isOrganizer tournament={{ ...tournament, status: 'CHECK_IN_ACTIVE' }} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Закрити Check-in і згенерувати сітку' }))
+
+      await waitFor(() => expect(generate).toHaveBeenCalledWith('t-1'))
+      expect(await screen.findByText('Фінал')).toBeInTheDocument()
+      expect(screen.queryByText(/Сітка з’явиться на початку турніру/)).not.toBeInTheDocument()
+    })
+
+    it('still treats a 404 from the bracket endpoint as not generated', async () => {
+      vi.spyOn(bracketApi, 'getBracket').mockRejectedValue(
+        new ApiError({ title: 'Not found', status: 404, detail: 'Bracket not found' })
+      )
+
+      render(<BracketView {...baseProps} tournament={{ ...tournament, status: 'REGISTRATION_OPEN' }} />)
+
+      expect(await screen.findByText(/Сітка з’явиться на початку турніру/)).toBeInTheDocument()
+    })
   })
 
   it('shows final placements and the CSV export for the organizer (US-35, US-36)', async () => {
