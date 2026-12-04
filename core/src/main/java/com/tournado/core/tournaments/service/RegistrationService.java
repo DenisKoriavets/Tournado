@@ -46,9 +46,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RegistrationService {
 
+    private static final String ORGANIZER_REMOVED_REASON = "Removed by tournament organizer";
     private static final List<RegistrationStatus> ACTIVE_STATUSES = List.of(
             RegistrationStatus.REGISTERED,
             RegistrationStatus.CHECKED_IN
+    );
+    private static final List<RegistrationStatus> LISTED_STATUSES = List.of(
+            RegistrationStatus.REGISTERED,
+            RegistrationStatus.CHECKED_IN,
+            RegistrationStatus.EXCLUDED
     );
 
     private final TournamentRepository tournamentRepository;
@@ -136,10 +142,12 @@ public class RegistrationService {
     public TournamentRegistrationsResponse getRegistrations(UUID tournamentId) {
         Objects.requireNonNull(tournamentId, "tournamentId must not be null");
         TournamentEntity tournament = findTournamentOrThrow(tournamentId);
-        List<RegistrationEntity> registrations = registrationRepository.findByTournamentIdAndStatusInOrderByRegisteredAtAsc(
-                tournamentId,
-                ACTIVE_STATUSES
-        );
+        List<RegistrationEntity> registrations = registrationRepository
+                .findByTournamentIdAndStatusInOrderByRegisteredAtAsc(tournamentId, LISTED_STATUSES)
+                .stream()
+                .filter(reg -> reg.getStatus() != RegistrationStatus.EXCLUDED
+                        || !ORGANIZER_REMOVED_REASON.equals(reg.getExclusionReason()))
+                .toList();
         if (registrations.isEmpty()) {
             return new TournamentRegistrationsResponse(
                     tournament.getId(),
@@ -170,14 +178,18 @@ public class RegistrationService {
                 ))
                 .toList();
 
-        boolean rostersLocked = registrations.stream()
+        List<RegistrationEntity> activeRegistrations = registrations.stream()
+                .filter(reg -> reg.getStatus() != RegistrationStatus.EXCLUDED)
+                .toList();
+        boolean rostersLocked = !activeRegistrations.isEmpty()
+                && activeRegistrations.stream()
                 .allMatch(reg -> snapshottedRegistrationIds.contains(reg.getId()));
 
         return new TournamentRegistrationsResponse(
                 tournament.getId(),
                 tournament.getCreatedByUserId(),
                 tournament.getSlotLimit(),
-                items.size(),
+                activeRegistrations.size(),
                 rostersLocked,
                 items
         );
@@ -203,7 +215,7 @@ public class RegistrationService {
 
         registration.setStatus(RegistrationStatus.EXCLUDED);
         registration.setExcludedAt(Instant.now(clock));
-        registration.setExclusionReason("Removed by tournament organizer");
+        registration.setExclusionReason(ORGANIZER_REMOVED_REASON);
         registrationRepository.save(registration);
     }
 

@@ -406,5 +406,40 @@ describe('TournamentDrawer component', () => {
       expect(await screen.findByText('Existing Roster')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Check-in' })).not.toBeInTheDocument()
     })
+
+    it('US-17 AC4: renders check-in excluded team status without remove action for organizer', async () => {
+      vi.spyOn(disputesApi, 'getTournamentDisputes').mockResolvedValue({
+        tournamentId: sampleTournament.id,
+        openDisputesCount: 0,
+        disputes: []
+      })
+      vi.spyOn(registrationsApi, 'getTournamentRegistrations').mockResolvedValue({
+        ...baseRegistrations,
+        registeredCount: 1,
+        teams: [
+          {
+            ...baseRegistrations.teams[0],
+            status: 'CHECKED_IN'
+          },
+          {
+            registrationId: 'reg-excluded',
+            teamId: 'team-excluded',
+            teamName: 'Lutsk Panthers',
+            discipline: 'CS2',
+            status: 'EXCLUDED',
+            memberCount: 5,
+            registeredAt: '2026-11-15T12:05:00Z',
+            rosterLocked: true
+          }
+        ]
+      })
+
+      renderAs(organizerUser, checkInTournament)
+      fireEvent.click(screen.getByRole('button', { name: 'Учасники та заявка' }))
+
+      expect(await screen.findByText('Lutsk Panthers')).toBeInTheDocument()
+      expect(screen.getByText(/Виключено: не пройшла Check-in/)).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: 'Видалити' })).toHaveLength(1)
+    })
   })
 })

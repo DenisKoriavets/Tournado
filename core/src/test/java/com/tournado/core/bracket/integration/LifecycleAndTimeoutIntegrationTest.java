@@ -4,6 +4,9 @@ import com.tournado.core.bracket.service.BracketLifecycleScheduler;
 import com.tournado.core.common.domain.Discipline;
 import com.tournado.core.matches.service.MatchTimeoutService;
 import com.tournado.core.support.IntegrationTestBase;
+import com.tournado.core.tournaments.api.dto.RegisteredTeamItem;
+import com.tournado.core.tournaments.api.dto.TournamentRegistrationsResponse;
+import com.tournado.core.tournaments.domain.RegistrationStatus;
 import com.tournado.core.tournaments.service.TournamentBracketService;
 import com.tournado.core.tournaments.service.TournamentCheckInLifecycleService;
 import java.sql.Timestamp;
@@ -15,8 +18,11 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @DisplayName("US-15, US-17, US-18, US-24, US-25: lifecycle and match timeout integration")
 class LifecycleAndTimeoutIntegrationTest extends IntegrationTestBase {
@@ -54,7 +60,8 @@ class LifecycleAndTimeoutIntegrationTest extends IntegrationTestBase {
 
     @Test
     @DisplayName("US-17 / US-18: startDueTournaments excludes no-shows, locks rosters and builds bracket")
-    void givenCheckedInAndNoShowTeamsAtStartTime_startDueTournaments_shouldExcludeNoShowsAndBuildBracket() {
+    void givenCheckedInAndNoShowTeamsAtStartTime_startDueTournaments_shouldExcludeNoShowsAndBuildBracket()
+            throws Exception {
         UUID organizer = db.player("Organizer");
         UUID tournamentId = db.tournament(organizer, Discipline.CS2, 8, "CHECK_IN_ACTIVE",
                 Instant.now().minus(3, ChronoUnit.HOURS));
@@ -77,9 +84,18 @@ class LifecycleAndTimeoutIntegrationTest extends IntegrationTestBase {
                 String.class, tournamentId, noShowTeam);
         Integer matchesCreated = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM matches WHERE tournament_id = ?", Integer.class, tournamentId);
+        MvcResult regsResult = mockMvc.perform(get("/api/v1/tournaments/{id}/registrations", tournamentId))
+                .andExpect(status().isOk())
+                .andReturn();
+        TournamentRegistrationsResponse regsResponse = read(regsResult, TournamentRegistrationsResponse.class);
         assertThat(tournamentStatus).isEqualTo("IN_PROGRESS");
         assertThat(noShowStatus).isEqualTo("EXCLUDED");
         assertThat(matchesCreated).isEqualTo(3);
+        assertThat(regsResponse.registeredCount()).isEqualTo(4);
+        assertThat(regsResponse.teams())
+                .filteredOn(t -> t.teamId().equals(noShowTeam))
+                .extracting(RegisteredTeamItem::status)
+                .containsExactly(RegistrationStatus.EXCLUDED);
     }
 
     @Test

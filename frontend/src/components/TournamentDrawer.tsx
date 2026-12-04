@@ -216,7 +216,7 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
     return () => {
       cancelled = true
     }
-  }, [activeTab, tournament.id])
+  }, [activeTab, tournament.id, tournament.status])
 
   const eligibleTeams = useMemo(() => {
     if (!user) return []
@@ -912,12 +912,16 @@ const TournamentDrawerContent: React.FC<TournamentDrawerContentProps> = ({
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] font-mono text-slate-400 mt-0.5">
+                            <div
+                              className={`text-[11px] font-mono mt-0.5 ${
+                                item.status === 'EXCLUDED' ? 'text-rose-400' : 'text-slate-400'
+                              }`}
+                            >
                               {item.memberCount} гравців · {REGISTRATION_STATUS_LABELS[item.status] ?? item.status}
                             </div>
                           </div>
 
-                          {canModerate && (
+                          {canModerate && item.status !== 'EXCLUDED' && (
                             <div className="flex items-center gap-2">
                               {pendingRemoveTeamId === item.teamId ? (
                                 <>

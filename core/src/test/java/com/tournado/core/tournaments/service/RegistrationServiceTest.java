@@ -6,6 +6,7 @@ import com.tournado.core.teams.service.TeamQueryService;
 import com.tournado.core.teams.service.TeamView;
 import com.tournado.core.tournaments.api.dto.LockRostersResponse;
 import com.tournado.core.tournaments.api.dto.RegisterTeamResponse;
+import com.tournado.core.tournaments.api.dto.RegisteredTeamItem;
 import com.tournado.core.tournaments.api.dto.TournamentRegistrationsResponse;
 import com.tournado.core.tournaments.domain.RegistrationEntity;
 import com.tournado.core.tournaments.domain.RegistrationStatus;
@@ -30,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,6 +49,11 @@ class RegistrationServiceTest {
     private static final List<RegistrationStatus> ACTIVE_STATUSES = List.of(
             RegistrationStatus.REGISTERED,
             RegistrationStatus.CHECKED_IN
+    );
+    private static final List<RegistrationStatus> LISTED_STATUSES = List.of(
+            RegistrationStatus.REGISTERED,
+            RegistrationStatus.CHECKED_IN,
+            RegistrationStatus.EXCLUDED
     );
 
     @Mock
@@ -213,7 +220,7 @@ class RegistrationServiceTest {
         TeamView team = buildFullCs2TeamView();
         TournamentRegistrationsResponse expected = buildExpectedTournamentRegistrationsResponse(false);
         when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
-        when(registrationRepository.findByTournamentIdAndStatusInOrderByRegisteredAtAsc(TOURNAMENT_ID, ACTIVE_STATUSES))
+        when(registrationRepository.findByTournamentIdAndStatusInOrderByRegisteredAtAsc(TOURNAMENT_ID, LISTED_STATUSES))
                 .thenReturn(List.of(registration));
         when(teamQueryService.findTeamsByIds(List.of(TEAM_ID))).thenReturn(Map.of(TEAM_ID, team));
         when(rosterSnapshotRepository.findSnapshottedRegistrationIds(List.of(REGISTRATION_ID))).thenReturn(Set.of());
@@ -361,5 +368,58 @@ class RegistrationServiceTest {
                 .usingRecursiveComparison()
                 .ignoringFields("registrationId")
                 .isEqualTo(expectedResponse);
+    }
+
+    @Test
+    void givenCheckInExcludedAndOrganizerRemovedTeams_getRegistrations_shouldIncludeNoShowsAndOmitRemoved() {
+        TournamentEntity tournament = buildTournamentEntity(TOURNAMENT_ID, Discipline.CS2, 16);
+        RegistrationEntity checkedIn = buildRegistrationEntity(RegistrationStatus.CHECKED_IN);
+        UUID noShowRegId = UUID.randomUUID();
+        RegistrationEntity noShow = new RegistrationEntity();
+        noShow.setId(noShowRegId);
+        noShow.setTournamentId(TOURNAMENT_ID);
+        noShow.setTeamId(SECOND_TEAM_ID);
+        noShow.setStatus(RegistrationStatus.EXCLUDED);
+        noShow.setRegisteredAt(NOW);
+        noShow.setExcludedAt(NOW);
+        noShow.setExclusionReason("Excluded automatically: check-in was not confirmed in time.");
+        UUID removedTeamId = UUID.randomUUID();
+        RegistrationEntity removed = new RegistrationEntity();
+        removed.setId(UUID.randomUUID());
+        removed.setTournamentId(TOURNAMENT_ID);
+        removed.setTeamId(removedTeamId);
+        removed.setStatus(RegistrationStatus.EXCLUDED);
+        removed.setRegisteredAt(NOW);
+        removed.setExcludedAt(NOW);
+        removed.setExclusionReason("Removed by tournament organizer");
+        TeamView activeTeam = buildFullCs2TeamView();
+        TeamView noShowTeam = new TeamView(
+                SECOND_TEAM_ID, "Lutsk Panthers", Discipline.CS2, OTHER_USER_ID, 5, 5, true, List.of());
+        TournamentRegistrationsResponse expected = new TournamentRegistrationsResponse(
+                TOURNAMENT_ID,
+                ORGANIZER_USER_ID,
+                16,
+                1,
+                true,
+                List.of(
+                        new RegisteredTeamItem(
+                                REGISTRATION_ID, TEAM_ID, TEAM_NAME, Discipline.CS2,
+                                RegistrationStatus.CHECKED_IN, 5, NOW, true),
+                        new RegisteredTeamItem(
+                                noShowRegId, SECOND_TEAM_ID, "Lutsk Panthers", Discipline.CS2,
+                                RegistrationStatus.EXCLUDED, 5, NOW, false)
+                )
+        );
+        when(tournamentRepository.findById(TOURNAMENT_ID)).thenReturn(Optional.of(tournament));
+        when(registrationRepository.findByTournamentIdAndStatusInOrderByRegisteredAtAsc(TOURNAMENT_ID, LISTED_STATUSES))
+                .thenReturn(List.of(checkedIn, noShow, removed));
+        when(teamQueryService.findTeamsByIds(List.of(TEAM_ID, SECOND_TEAM_ID)))
+                .thenReturn(Map.of(TEAM_ID, activeTeam, SECOND_TEAM_ID, noShowTeam));
+        when(rosterSnapshotRepository.findSnapshottedRegistrationIds(List.of(REGISTRATION_ID, noShowRegId)))
+                .thenReturn(Set.of(REGISTRATION_ID));
+
+        TournamentRegistrationsResponse response = registrationService.getRegistrations(TOURNAMENT_ID);
+
+        assertThat(response).usingRecursiveComparison().isEqualTo(expected);
     }
 }
