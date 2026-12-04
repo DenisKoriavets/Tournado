@@ -63,7 +63,7 @@ services:
       SPRING_MAIL_PORT: 1025
       JWT_SECRET: ${JWT_SECRET:-tournado-local-dev-secret-key-min-32-chars-2026}
       APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost:3000}
-      FLYWAY_LOCATIONS: ${FLYWAY_LOCATIONS:-classpath:db/migration}
+      FLYWAY_LOCATIONS: ${FLYWAY_LOCATIONS:-classpath:db/migration,classpath:db/presentation}
     ports:
       - "${CORE_PORT:-8080}:8080"
     volumes:
