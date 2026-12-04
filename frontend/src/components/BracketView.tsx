@@ -70,8 +70,10 @@ export const BracketView: React.FC<BracketViewProps> = ({
       try {
         const data = await getBracket(tournament.id)
         if (cancelled) return
-        setBracket(data)
-        setNotGenerated(false)
+        // api-contracts.md §5.3: before generation the endpoint answers 200 with `rounds: []`.
+        const isEmpty = data.rounds.length === 0
+        setBracket(isEmpty ? null : data)
+        setNotGenerated(isEmpty)
         setLoadError(null)
         if (data.status === 'COMPLETED') {
           const result = await getStandings(tournament.id).catch(() => null)

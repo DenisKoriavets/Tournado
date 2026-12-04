@@ -287,7 +287,7 @@
 
 #### 5.3 `GET /api/v1/tournaments/{tournamentId}/bracket`
 * **Stories:** US-21
-* **Description:** Returns the public single-elimination bracket tree with rounds and matches. `team1Score` / `team2Score` hold the final score of a closed match (confirmed by both captains, set by the organizer's dispute ruling, or `1`/`0` for an imported Chess.com win) and are `null` for open matches, byes and forfeits.
+* **Description:** Returns the public single-elimination bracket tree with rounds and matches. `team1Score` / `team2Score` hold the final score of a closed match (confirmed by both captains, set by the organizer's dispute ruling, or `1`/`0` for an imported Chess.com win) and are `null` for open matches, byes and forfeits. Before the bracket is generated (US-18) the endpoint still returns `200 OK` with the tournament's current `status` and `"rounds": []`; clients treat an empty `rounds` array as "bracket not generated yet" (US-21 Sc.3).
 * **Access:** Public
 * **Response `200 OK`:**
   ```json
